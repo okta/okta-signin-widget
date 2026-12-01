@@ -158,10 +158,13 @@ export function doChallenge(view, fromView) {
             </p>
           `,
     }));
+    // SIW cannot detect whether Okta Verify is installed, so tie the "Don't have Okta Verify?"
+    // hint to the launch button and download link for screen reader users (OKTA-1126000)
     view.add(createButton({
       className: 'ul-button button button-wide button-primary',
       title: loc('oktaVerify.open.button', 'login'),
       id: 'launch-ov',
+      attributes: { 'aria-describedby': 'download-ov-hint' },
       click: () => {
         view.doCustomURI();
       }
@@ -169,11 +172,12 @@ export function doChallenge(view, fromView) {
     view.add(View.extend({
       className: 'skinny-content',
       template: hbs`
-          <p>
+          <p id="download-ov-hint">
             {{i18n code="customUri.required.content.download.title" bundle="login"}}
           </p>
           <p>
-            <a href="{{downloadOVLink}}" target="_blank" id="download-ov" class="link">
+            <a href="{{downloadOVLink}}" target="_blank" id="download-ov" class="link"
+              aria-describedby="download-ov-hint">
               {{i18n code="customUri.required.content.download.linkText" bundle="login"}}
             </a>
           </p>

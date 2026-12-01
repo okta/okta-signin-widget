@@ -91,4 +91,47 @@ describe('Link Component', () => {
     expect(uischema.options.onClick).not.toHaveBeenCalled();
     expect(mockOnSubmit).toHaveBeenCalled();
   });
+
+  it('should not set aria-describedby on an href link when ariaDescribedBy is not provided', () => {
+    const uischema = {
+      type: 'Link',
+      options: { ...schemaDefaultOptions, href: 'http://mock.abc' } as LinkElement['options'],
+    };
+    const [{ getByTestId }] = renderWithForm(<Link uischema={uischema as LinkElement} />);
+
+    expect(getByTestId('test-link').hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('should set aria-describedby on an href link when ariaDescribedBy is provided', () => {
+    const uischema = {
+      type: 'Link',
+      ariaDescribedBy: 'link-hint',
+      options: {
+        ...schemaDefaultOptions,
+        href: 'http://mock.abc',
+        target: '_blank',
+      } as LinkElement['options'],
+    };
+    const [{ getByTestId }] = renderWithForm(<Link uischema={uischema as LinkElement} />);
+
+    const link = getByTestId('test-link');
+    expect(link.tagName).toBe('A');
+    expect(link.getAttribute('href')).toBe('http://mock.abc');
+    expect(link.getAttribute('aria-describedby')).toBe('link-hint');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(link.getAttribute('aria-label')).toBe('Test Link external.link.aria');
+    expect(link.innerHTML).toContain('Link-indicator');
+  });
+
+  it('should set aria-describedby on a button link when ariaDescribedBy is provided', () => {
+    const uischema = {
+      type: 'Link',
+      ariaDescribedBy: 'link-hint',
+      options: { ...schemaDefaultOptions } as LinkElement['options'],
+    };
+    const [{ getByTestId }] = renderWithForm(<Link uischema={uischema as LinkElement} />);
+
+    expect(getByTestId('test-link').getAttribute('aria-describedby')).toBe('link-hint');
+  });
 });

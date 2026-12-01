@@ -90,6 +90,7 @@ Object {
         "type": "Description",
       },
       Object {
+        "ariaDescribedBy": "download-ov-hint",
         "options": Object {
           "challengeMethod": "CUSTOM_URI",
           "href": "okta-verify.html",
@@ -101,10 +102,12 @@ Object {
         "contentType": "subtitle",
         "options": Object {
           "content": "customUri.required.content.download.title",
+          "id": "download-ov-hint",
         },
         "type": "Description",
       },
       Object {
+        "ariaDescribedBy": "download-ov-hint",
         "options": Object {
           "href": "https://apps.apple.com/us/app/okta-verify/id490179405",
           "label": "customUri.required.content.download.linkText",
@@ -379,6 +382,7 @@ Object {
         "type": "Description",
       },
       Object {
+        "ariaDescribedBy": "download-ov-hint",
         "options": Object {
           "challengeMethod": "CUSTOM_URI",
           "href": "okta-verify.html",
@@ -390,10 +394,12 @@ Object {
         "contentType": "subtitle",
         "options": Object {
           "content": "customUri.required.content.download.title",
+          "id": "download-ov-hint",
         },
         "type": "Description",
       },
       Object {
+        "ariaDescribedBy": "download-ov-hint",
         "options": Object {
           "href": "https://apps.apple.com/us/app/okta-verify/id490179405",
           "label": "customUri.required.content.download.linkText",
