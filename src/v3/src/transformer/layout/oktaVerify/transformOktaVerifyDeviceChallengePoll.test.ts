@@ -69,6 +69,11 @@ describe('Transform Okta Verify Device Challenge Poll Tests', () => {
         .toBe('okta-verify.html');
       expect((updatedFormBag.uischema.elements[3] as DescriptionElement).options.content)
         .toBe('customUri.required.content.download.title');
+      // OKTA-1126000: the download hint describes both the launch button and download link
+      expect((updatedFormBag.uischema.elements[3] as DescriptionElement).options.id)
+        .toBe('download-ov-hint');
+      expect((updatedFormBag.uischema.elements[2] as OpenOktaVerifyFPButtonElement).ariaDescribedBy).toBe('download-ov-hint');
+      expect((updatedFormBag.uischema.elements[4] as LinkElement).ariaDescribedBy).toBe('download-ov-hint');
       expect((updatedFormBag.uischema.elements[4] as LinkElement).options.label)
         .toBe('customUri.required.content.download.linkText');
       expect((updatedFormBag.uischema.elements[4] as LinkElement).options.href)
@@ -218,6 +223,11 @@ describe('Transform Okta Verify Device Challenge Poll Tests', () => {
         .toBe('okta-verify.html');
       expect((updatedFormBag.uischema.elements[3] as DescriptionElement).options.content)
         .toBe('customUri.required.content.download.title');
+      // OKTA-1126000: the download hint describes both the launch button and download link
+      expect((updatedFormBag.uischema.elements[3] as DescriptionElement).options.id)
+        .toBe('download-ov-hint');
+      expect((updatedFormBag.uischema.elements[2] as OpenOktaVerifyFPButtonElement).ariaDescribedBy).toBe('download-ov-hint');
+      expect((updatedFormBag.uischema.elements[4] as LinkElement).ariaDescribedBy).toBe('download-ov-hint');
       expect((updatedFormBag.uischema.elements[4] as LinkElement).options.label)
         .toBe('customUri.required.content.download.linkText');
       expect((updatedFormBag.uischema.elements[4] as LinkElement).options.href)

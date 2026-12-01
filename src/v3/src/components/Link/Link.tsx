@@ -12,6 +12,7 @@
 
 import { Link as MuiLink } from '@mui/material';
 import { Link as OdyLink } from '@okta/odyssey-react-mui';
+import { ExternalLinkIcon } from '@okta/odyssey-react-mui/icons';
 import { h } from 'preact';
 
 import { useWidgetContext } from '../../contexts';
@@ -28,6 +29,7 @@ const Link: UISchemaElementComponent<{
   } = widgetContext;
   const {
     focus,
+    ariaDescribedBy,
     options: {
       label,
       href,
@@ -62,8 +64,8 @@ const Link: UISchemaElementComponent<{
     });
   };
 
-  return (
-    typeof href === 'undefined' ? (
+  if (typeof href === 'undefined') {
+    return (
       <MuiLink
         component="button"
         role="link"
@@ -71,25 +73,56 @@ const Link: UISchemaElementComponent<{
         onClick={onClick}
         ref={focusRef}
         data-se={dataSe}
+        aria-describedby={ariaDescribedBy}
       >
         {label}
       </MuiLink>
-    )
-      : (
-        <OdyLink
-          href={href}
-          linkRef={focusRef}
-          testId={dataSe}
-          target={target}
-          rel={(target === '_blank' && !rel) ? 'noopener noreferrer' : rel}
-          // TODO: remove once Odyssey handles external-link aria natively (OKTA-1175986)
-          ariaLabel={target === '_blank'
-            ? `${label} ${loc('external.link.aria', 'login')}`
-            : undefined}
-        >
-          {label}
-        </OdyLink>
-      )
+    );
+  }
+
+  const linkRel = (target === '_blank' && !rel) ? 'noopener noreferrer' : rel;
+  // TODO: remove once Odyssey handles external-link aria natively (OKTA-1175986)
+  const linkAriaLabel = target === '_blank'
+    ? `${label} ${loc('external.link.aria', 'login')}`
+    : undefined;
+
+  // Odyssey's Link does not forward aria-describedby, so render the MUI Link it wraps
+  // (same theme styles) when this link references a description
+  if (typeof ariaDescribedBy !== 'undefined') {
+    return (
+      <MuiLink
+        href={href}
+        ref={focusRef}
+        data-se={dataSe}
+        target={target}
+        rel={linkRel}
+        aria-label={linkAriaLabel}
+        aria-describedby={ariaDescribedBy}
+      >
+        {label}
+        {target === '_blank' && (
+          <span
+            className="Link-indicator"
+            role="presentation"
+          >
+            <ExternalLinkIcon />
+          </span>
+        )}
+      </MuiLink>
+    );
+  }
+
+  return (
+    <OdyLink
+      href={href}
+      linkRef={focusRef}
+      testId={dataSe}
+      target={target}
+      rel={linkRel}
+      ariaLabel={linkAriaLabel}
+    >
+      {label}
+    </OdyLink>
   );
 };
 

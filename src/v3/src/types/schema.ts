@@ -575,6 +575,8 @@ export interface DescriptionElement extends UISchemaElement {
   type: 'Description';
   options: {
     content: string;
+    // stable DOM id so other elements can reference this text via aria-describedby
+    id?: string;
     dataSe?: string;
     variant?: 'body1' | 'subtitle1' | 'legend';
   };

@@ -31,6 +31,8 @@ import {
 } from '../../../types';
 import { hasMinAuthenticatorOptions, loc, updateTransactionWithNextStep } from '../../../util';
 
+const DOWNLOAD_OV_HINT_ID = 'download-ov-hint';
+
 const getTitleElement = (challengeMethod: string): TitleElement | ActionPendingElement => {
   switch (challengeMethod) {
     case CHALLENGE_METHOD.APP_LINK:
@@ -242,14 +244,22 @@ export const transformOktaVerifyDeviceChallengePoll: IdxStepTransformer = ({
   }
 
   if (challengeMethod === CHALLENGE_METHOD.CUSTOM_URI) {
+    // SIW cannot detect whether Okta Verify is installed, so tie the "Don't have Okta Verify?"
+    // hint to the launch button and download link for screen reader users (OKTA-1126000)
+    openOktaVerifyButton.ariaDescribedBy = DOWNLOAD_OV_HINT_ID;
+
     uischema.elements.push({
       type: 'Description',
       contentType: 'subtitle',
-      options: { content: loc('customUri.required.content.download.title', 'login') },
+      options: {
+        id: DOWNLOAD_OV_HINT_ID,
+        content: loc('customUri.required.content.download.title', 'login'),
+      },
     } as DescriptionElement);
 
     uischema.elements.push({
       type: 'Link',
+      ariaDescribedBy: DOWNLOAD_OV_HINT_ID,
       options: {
         label: loc('customUri.required.content.download.linkText', 'login'),
         href: downloadHref,

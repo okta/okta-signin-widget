@@ -33,6 +33,7 @@ const InformationalText: UISchemaElementComponent<{
 }) => {
   const {
     content,
+    id,
     dataSe,
     variant,
   } = uischema.options;
@@ -45,6 +46,7 @@ const InformationalText: UISchemaElementComponent<{
     >
       <Typography
         component="p"
+        id={id}
         variant={variant ? odyTypographyVariantMapping[variant]
           : odyTypographyVariantMapping.body1}
         testId={dataSe || 'o-form-explain'}
