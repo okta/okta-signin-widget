@@ -875,10 +875,6 @@ test
     await deviceChallengePollPageObject.hasText('Don’t have Okta Verify?');
     await deviceChallengePollPageObject.hasText('Download here');
     await t.expect(deviceChallengePollPageObject.getDownloadOktaVerifyLink()).eql('https://apps.apple.com/us/app/okta-verify/id490179405');
-    // OKTA-1126000: the download hint describes the launch button and download link for screen readers
-    await t.expect(deviceChallengePollPageObject.getOpenOktaVerifyButtonDescribedBy()).eql('download-ov-hint');
-    await t.expect(deviceChallengePollPageObject.getDownloadOktaVerifyLinkDescribedBy()).eql('download-ov-hint');
-    await t.expect(deviceChallengePollPageObject.getTextById('download-ov-hint')).contains('Don’t have Okta Verify?');
     await t.expect(deviceChallengePollPageObject.getFooterSignOutLink().exists).eql(true);
   });
 

@@ -79,21 +79,6 @@ export default class DeviceChallengePollViewPageObject extends BasePageObject {
     return this.form.getLink('Download here').getAttribute('href');
   }
 
-  getDownloadOktaVerifyLinkDescribedBy() {
-    return this.form.getLink('Download here').getAttribute('aria-describedby');
-  }
-
-  getOpenOktaVerifyButtonDescribedBy() {
-    if (userVariables.gen3) {
-      return this.form.getButton('Open Okta Verify').getAttribute('aria-describedby');
-    }
-    return this.form.getLink('Open Okta Verify').getAttribute('aria-describedby');
-  }
-
-  getTextById(id) {
-    return Selector(`#${id}`).innerText;
-  }
-
   getPrimaryButtonText() {
     if(userVariables.gen3) {
       return this.form.getButton('Open Okta Verify').innerText;

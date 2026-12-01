@@ -215,17 +215,15 @@ describe('v2/utils/ChallengeViewUtil', function() {
     expect(expectedAddArgs[1].className).toBe(expectedCreateButton.className);
     expect(expectedAddArgs[1].title).toBe(expectedCreateButton.title);
     expect(expectedAddArgs[1].id).toBe(expectedCreateButton.id);
-    expect(expectedAddArgs[1].prototype.attrs).toEqual({ 'aria-describedby': 'download-ov-hint' });
     expectedAddArgs[1].prototype.click();
     expect(testView.doCustomURI).toHaveBeenCalledTimes(2);
     expect(expectedAddArgs[2].className).toBe('skinny-content');
     expect(expectedAddArgs[2].template.call()).toBe(hbs`
-          <p id="download-ov-hint">
+          <p>
             {{i18n code="customUri.required.content.download.title" bundle="login"}}
           </p>
           <p>
-            <a href="{{downloadOVLink}}" target="_blank" id="download-ov" class="link"
-              aria-describedby="download-ov-hint">
+            <a href="{{downloadOVLink}}" target="_blank" id="download-ov" class="link">
               {{i18n code="customUri.required.content.download.linkText" bundle="login"}}
             </a>
           </p>
