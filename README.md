@@ -283,9 +283,9 @@ To embed the Sign-in Widget via CDN, include links to the JS and CSS files in yo
 
 ```html
 <!-- Latest CDN production Javascript and CSS -->
-<script src="https://global.oktacdn.com/okta-signin-widget/7.53.0/js/okta-sign-in.min.js" type="text/javascript" integrity="sha384-vAehkGUOvdxOMm7kXx69vXfwV2zTQpxuKYcwGll9e2iYBYk7R8nCEY8bPrIB1hoF" crossorigin="anonymous"></script>
+<script src="https://global.oktacdn.com/okta-signin-widget/7.54.0/js/okta-sign-in.min.js" type="text/javascript" integrity="sha384-FA2kMESl3G040gtex9fvljmmU0NASRbLEb4CBRwFMZMJSFBWqDv57qstTzr9OK9p" crossorigin="anonymous"></script>
 
-<link href="https://global.oktacdn.com/okta-signin-widget/7.53.0/css/okta-sign-in.min.css" type="text/css" rel="stylesheet" integrity="sha384-ekkgCDdqVW5eNmD2WyCjG0YG2wMIfewBqfGEToupXbSM/J3iNnuh6ICv3C6oF8PE" crossorigin="anonymous" />
+<link href="https://global.oktacdn.com/okta-signin-widget/7.54.0/css/okta-sign-in.min.css" type="text/css" rel="stylesheet" integrity="sha384-ekkgCDdqVW5eNmD2WyCjG0YG2wMIfewBqfGEToupXbSM/J3iNnuh6ICv3C6oF8PE" crossorigin="anonymous" />
 ```
 
 **NOTE:** The CDN URLs contain a version number. This number should be the same for both the Javascript and the CSS file and match a version on the [releases page](https://github.com/okta/okta-signin-widget/releases). We recommend using the latest widget version.
@@ -295,13 +295,13 @@ When using one of the bundles without the polyfill included, you may want to con
 
 ```html
 <!-- Polyfill for older browsers -->
-<script src="https://global.oktacdn.com/okta-signin-widget/7.53.0/js/okta-sign-in.polyfill.min.js" type="text/javascript" integrity="sha384-UI0D+EDuaLFPjdax69bqxVYOm8jEi3FICnQ81NhZMn14cu6U3ctJ35ntsJoD3iUC" crossorigin="anonymous"></script>
+<script src="https://global.oktacdn.com/okta-signin-widget/7.54.0/js/okta-sign-in.polyfill.min.js" type="text/javascript" integrity="sha384-UI0D+EDuaLFPjdax69bqxVYOm8jEi3FICnQ81NhZMn14cu6U3ctJ35ntsJoD3iUC" crossorigin="anonymous"></script>
 
 <!-- Widget bundle for Okta Identity Engine -->
-<script src="https://global.oktacdn.com/okta-signin-widget/7.53.0/js/okta-sign-in.oie.min.js" type="text/javascript" integrity="sha384-ysfwaLuxk9ttXw1gc8UsZ0BaZnsuT8EVt5JnLltGT88VhMk99CpHEzHQQjT3cvyg" crossorigin="anonymous"></script>
+<script src="https://global.oktacdn.com/okta-signin-widget/7.54.0/js/okta-sign-in.oie.min.js" type="text/javascript" integrity="sha384-CpYPVBU78oUI8uXPu9TooTcLLk4uIuGjWT5digDmvCB5fL7E/q8ysItmBG53qQGC" crossorigin="anonymous"></script>
 
 <!-- CSS for widget -->
-<link href="https://global.oktacdn.com/okta-signin-widget/7.53.0/css/okta-sign-in.min.css" type="text/css" rel="stylesheet" integrity="sha384-ekkgCDdqVW5eNmD2WyCjG0YG2wMIfewBqfGEToupXbSM/J3iNnuh6ICv3C6oF8PE" crossorigin="anonymous" />
+<link href="https://global.oktacdn.com/okta-signin-widget/7.54.0/css/okta-sign-in.min.css" type="text/css" rel="stylesheet" integrity="sha384-ekkgCDdqVW5eNmD2WyCjG0YG2wMIfewBqfGEToupXbSM/J3iNnuh6ICv3C6oF8PE" crossorigin="anonymous" />
 ```
 
 
