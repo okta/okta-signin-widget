@@ -254,9 +254,9 @@ describe('v2/utils/ChallengeViewUtil', function() {
     expect(testView.add).toHaveBeenCalledTimes(2);
     expect(expectedAddArgs[0].className).toBe('universal-link-content');
     expect(expectedAddArgs[0].template.call()).toBe(hbs`
-            <div class="spinner"></div>
             {{{i18n code="universalLink.content" bundle="login"}}}
           `.call());
+    expect(expectedAddArgs[0].template.call()).not.toContain('spinner');
     let expectedCreateButton = createButton({
       className: 'ul-button button button-wide button-primary',
       title: loc('oktaVerify.open.button', 'login'),

@@ -139,21 +139,20 @@ describe('Transform Okta Verify Device Challenge Poll Tests', () => {
       });
 
       expect(updatedFormBag).toMatchSnapshot();
-      expect(updatedFormBag.uischema.elements.length).toBe(6);
+      expect(updatedFormBag.uischema.elements.length).toBe(5);
+      expect(updatedFormBag.uischema.elements.some((ele) => ele.type === 'Spinner')).toBe(false);
       expect(updatedFormBag.uischema.elements[0].type).toBe('Title');
       expect((updatedFormBag.uischema.elements[0] as TitleElement).options.content)
         .toBe('universalLink.title');
-      expect((updatedFormBag.uischema.elements[1] as SpinnerElement).type)
-        .toBe('Spinner');
-      expect((updatedFormBag.uischema.elements[2] as DescriptionElement).options.content)
+      expect((updatedFormBag.uischema.elements[1] as DescriptionElement).options.content)
         .toBe('universalLink.content');
-      expect((updatedFormBag.uischema.elements[3] as OpenOktaVerifyFPButtonElement).options.href)
+      expect((updatedFormBag.uischema.elements[2] as OpenOktaVerifyFPButtonElement).options.href)
         .toBe('okta-verify.html');
-      expect((updatedFormBag.uischema.elements[4] as LinkElement).options.label)
+      expect((updatedFormBag.uischema.elements[3] as LinkElement).options.label)
         .toBe('oie.verification.switch.authenticator');
-      expect((updatedFormBag.uischema.elements[5] as LinkElement).type)
+      expect((updatedFormBag.uischema.elements[4] as LinkElement).type)
         .toBe('Link');
-      expect((updatedFormBag.uischema.elements[5] as LinkElement).options.step)
+      expect((updatedFormBag.uischema.elements[4] as LinkElement).options.step)
         .toBe('cancel');
     });
 
@@ -278,21 +277,20 @@ describe('Transform Okta Verify Device Challenge Poll Tests', () => {
       });
 
       expect(updatedFormBag).toMatchSnapshot();
-      expect(updatedFormBag.uischema.elements.length).toBe(6);
+      expect(updatedFormBag.uischema.elements.length).toBe(5);
+      expect(updatedFormBag.uischema.elements.some((ele) => ele.type === 'Spinner')).toBe(false);
       expect(updatedFormBag.uischema.elements[0].type).toBe('Title');
       expect((updatedFormBag.uischema.elements[0] as TitleElement).options.content)
         .toBe('universalLink.title');
-      expect((updatedFormBag.uischema.elements[1] as SpinnerElement).type)
-        .toBe('Spinner');
-      expect((updatedFormBag.uischema.elements[2] as DescriptionElement).options.content)
+      expect((updatedFormBag.uischema.elements[1] as DescriptionElement).options.content)
         .toBe('universalLink.content');
-      expect((updatedFormBag.uischema.elements[3] as OpenOktaVerifyFPButtonElement).options.href)
+      expect((updatedFormBag.uischema.elements[2] as OpenOktaVerifyFPButtonElement).options.href)
         .toBe('okta-verify.html');
-      expect((updatedFormBag.uischema.elements[4] as LinkElement).options.label)
+      expect((updatedFormBag.uischema.elements[3] as LinkElement).options.label)
         .toBe('oie.verification.switch.authenticator');
-      expect((updatedFormBag.uischema.elements[5] as LinkElement).type)
+      expect((updatedFormBag.uischema.elements[4] as LinkElement).type)
         .toBe('Link');
-      expect((updatedFormBag.uischema.elements[5] as LinkElement).options.step)
+      expect((updatedFormBag.uischema.elements[4] as LinkElement).options.step)
         .toBe('cancel');
     });
   });

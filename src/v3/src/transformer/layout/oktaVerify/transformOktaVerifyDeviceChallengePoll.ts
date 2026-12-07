@@ -223,10 +223,9 @@ export const transformOktaVerifyDeviceChallengePoll: IdxStepTransformer = ({
     return formBag;
   }
 
-  if ([
-    CHALLENGE_METHOD.APP_LINK,
-    CHALLENGE_METHOD.UNIVERSAL_LINK,
-  ].includes(challengeMethod)) {
+  // No spinner for UNIVERSAL_LINK: iOS only opens a universal link from a direct user tap,
+  // so nothing is in progress until the user taps "Open Okta Verify" (OKTA-1335415)
+  if (challengeMethod === CHALLENGE_METHOD.APP_LINK) {
     uischema.elements.push(spinnerElement);
   }
 

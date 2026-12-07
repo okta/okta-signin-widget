@@ -189,10 +189,11 @@ export function doChallenge(view, fromView) {
     break;
   case Enums.UNIVERSAL_LINK_CHALLENGE:
     view.title = loc('universalLink.title', 'login');
+    // No spinner: iOS only opens a universal link from a direct user tap,
+    // so nothing is in progress until the user taps "Open Okta Verify" (OKTA-1335415)
     view.add(View.extend({
       className: 'universal-link-content',
       template: hbs`
-            <div class="spinner"></div>
             {{i18n code="universalLink.content" bundle="login"}}
           `
     }));

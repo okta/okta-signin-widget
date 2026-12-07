@@ -159,9 +159,6 @@ Object {
         "type": "Title",
       },
       Object {
-        "type": "Spinner",
-      },
-      Object {
         "contentType": "subtitle",
         "options": Object {
           "content": "universalLink.content",
@@ -449,9 +446,6 @@ Object {
           "content": "universalLink.title",
         },
         "type": "Title",
-      },
-      Object {
-        "type": "Spinner",
       },
       Object {
         "contentType": "subtitle",
