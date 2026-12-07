@@ -169,9 +169,13 @@ export const transformOktaVerifyDeviceChallengePoll: IdxStepTransformer = ({
 
   uischema.elements.unshift(titleElement);
 
-  // if the current step is device-challenge-poll and the challenge method is APP_LINK,
-  // we delay displaying the content because of a cold start issue with Okta Verify
-  if (challengeMethod === CHALLENGE_METHOD.APP_LINK
+  // if the current step is device-challenge-poll and the challenge method is APP_LINK or
+  // UNIVERSAL_LINK, the "Sign in with Okta FastPass" tap may have just launched Okta Verify,
+  // so we briefly show a spinner before displaying the content (cold start, OKTA-1335415)
+  if ([
+    CHALLENGE_METHOD.APP_LINK,
+    CHALLENGE_METHOD.UNIVERSAL_LINK,
+  ].includes(challengeMethod)
       && nextStep?.name === IDX_STEP.DEVICE_CHALLENGE_POLL) {
     // this element changes the stepper layout index after a delay
     const stepperNavigatorElement: StepperNavigatorElement = {
@@ -221,12 +225,6 @@ export const transformOktaVerifyDeviceChallengePoll: IdxStepTransformer = ({
     });
 
     return formBag;
-  }
-
-  // No spinner for UNIVERSAL_LINK: iOS only opens a universal link from a direct user tap,
-  // so nothing is in progress until the user taps "Open Okta Verify" (OKTA-1335415)
-  if (challengeMethod === CHALLENGE_METHOD.APP_LINK) {
-    uischema.elements.push(spinnerElement);
   }
 
   if ([

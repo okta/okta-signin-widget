@@ -189,22 +189,49 @@ export function doChallenge(view, fromView) {
     break;
   case Enums.UNIVERSAL_LINK_CHALLENGE:
     view.title = loc('universalLink.title', 'login');
-    // No spinner: iOS only opens a universal link from a direct user tap,
-    // so nothing is in progress until the user taps "Open Okta Verify" (OKTA-1335415)
+    // Same as the app link approach: iOS only opens a universal link from a direct user tap,
+    // so only show the spinner briefly on the identifier flow, where the "Sign in with Okta FastPass"
+    // tap may have just launched Okta Verify. Otherwise show the prompt right away (OKTA-1335415)
     view.add(View.extend({
       className: 'universal-link-content',
       template: hbs`
-            {{i18n code="universalLink.content" bundle="login"}}
-          `
+        <div class="spinner {{hideClass}}"></div>
+        <div class="universalLinkContent {{hideClass}}">{{i18n code="universalLink.content" bundle="login"}}</div>
+      `,
+      getTemplateData() {
+        return { hideClass: HIDE_CLASS };
+      },
+      postRender() {
+        if (fromView === IDENTIFIER_FLOW) {
+          this.$('.spinner').removeClass(HIDE_CLASS);
+          setTimeout(_.bind(()=> {
+            const data = { label: loc('goback', 'login') };
+            this.options.appState.trigger('updateFooterLink', data);
+            this.$('.spinner').addClass(HIDE_CLASS);
+            this.$('.universalLinkContent').removeClass(HIDE_CLASS);
+          }, this), FASTPASS_FALLBACK_SPINNER_TIMEOUT);
+        } else {
+          this.$('.universalLinkContent').removeClass(HIDE_CLASS);
+        }
+      },
     }));
     view.add(createButton({
-      className: 'ul-button button button-wide button-primary',
+      className: `${HIDE_CLASS} ul-button button button-wide button-primary`,
       title: loc('oktaVerify.open.button', 'login'),
       click: () => {
         // only window.location.href can open universal link in iOS/MacOS
         // other methods won't do, ex, AJAX get or form get (Util.redirectWithFormGet)
         let deviceChallengeUrl = appendLoginHint(deviceChallenge.href, loginHint);
         Util.redirect(deviceChallengeUrl);
+      },
+      postRender() {
+        if (fromView === IDENTIFIER_FLOW) {
+          setTimeout(_.bind(()=> {
+            this.$el.removeClass(HIDE_CLASS);
+          }, this), FASTPASS_FALLBACK_SPINNER_TIMEOUT);
+        } else {
+          this.$el.removeClass(HIDE_CLASS);
+        }
       }
     }));
     break;
