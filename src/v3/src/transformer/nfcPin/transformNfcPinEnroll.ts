@@ -33,8 +33,13 @@ const transformDeviceChallengePoll: IdxStepTransformer = ({ formBag, transaction
 
   const contextualData = transaction.rawIdxState?.currentAuthenticator?.value?.contextualData;
   const setupNfcUrl = contextualData?.setupNfcUrl;
-  const challengeMethod = contextualData?.challenge?.value?.challengeMethod
-    || CHALLENGE_METHOD.CUSTOM_URI;
+  const serverChallengeMethod = contextualData?.challenge?.value?.challengeMethod;
+  // Backend only sends APP_LINK, UNIVERSAL_LINK or CUSTOM_URI for NFC enroll.
+  // Anything else falls back to CUSTOM_URI as a safety net (same as v2).
+  const challengeMethod = [CHALLENGE_METHOD.APP_LINK, CHALLENGE_METHOD.UNIVERSAL_LINK]
+    .includes(serverChallengeMethod)
+    ? serverChallengeMethod
+    : CHALLENGE_METHOD.CUSTOM_URI;
 
   // NFC-specific intermediate screen for enrollment
   const titleElement: TitleElement = {

@@ -101,6 +101,18 @@ describe('transformNfcPinEnroll', () => {
       expect(buttonEl.options.challengeMethod).toBe(challengeMethod);
     });
 
+    it('should fall back to CUSTOM_URI for an unsupported challengeMethod', () => {
+      // @ts-expect-error contextualData not fully typed
+      transaction.rawIdxState.currentAuthenticator.value.contextualData.challenge = {
+        type: 'object', value: { challengeRequest: 'mock', challengeMethod: 'LOOPBACK' },
+      };
+
+      const result = transformNfcPinEnroll({ transaction, formBag, widgetProps });
+
+      const buttonEl = result.uischema.elements[2] as OpenOktaVerifyFPButtonElement;
+      expect(buttonEl.options.challengeMethod).toBe('CUSTOM_URI');
+    });
+
     it('should include "Return to authenticator list" link', () => {
       const result = transformNfcPinEnroll({ transaction, formBag, widgetProps });
 

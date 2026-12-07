@@ -46,7 +46,8 @@ const Body = BaseOktaVerifyChallengeView.extend({
       click: () => {
         if (!isLinkChallenge(deviceChallenge.challengeMethod)) {
           this.doCustomURI();
-        } else {
+        } else if (deviceChallenge.href) {
+          // Backend always sends href with a link challenge; guard is only a safety net
           Util.redirect(
             appendLoginHint(deviceChallenge.href, loginHint),
             window,
