@@ -104,6 +104,11 @@ export default {
   isRelyingPartyIdMismatchError: function(error) {
     return error?.name === 'SecurityError' && error?.code === 18;
   },
+  // credentials.create() rejects with InvalidStateError (code 11) when the authenticator
+  // already holds a credential from excludeCredentials
+  isCredentialExcludedError: function(error) {
+    return error?.name === 'InvalidStateError' && error?.code === 11;
+  },
   isAbortError: function(error) {
     return error?.name === 'AbortError' && error?.code === 20;
   },

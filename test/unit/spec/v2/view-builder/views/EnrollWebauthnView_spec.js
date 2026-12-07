@@ -465,6 +465,31 @@ describe('v2/view-builder/views/webauthn/EnrollWebauthnView', function() {
       .catch(done.fail);
   });
 
+  it('InvalidStateError for an excluded credential shows the localized error and restores Set up', function(done) {
+    spyOn(webauthn, 'isNewApiAvailable').and.callFake(() => true);
+    // Safari rejects with the generic DOMException message, so the view must not rely on it
+    spyOn(navigator.credentials, 'create').and.returnValue(Promise.reject({
+      message: 'The object is in an invalid state.',
+      name: 'InvalidStateError',
+      code: 11,
+    }));
+
+    testContext.init(undefined, EnrollWebauthnResponse.authenticatorEnrollments);
+    testContext.view.$('.webauthn-setup').click();
+
+    Expect.waitForCss('.infobox-error')
+      .then(() => {
+        expect(testContext.view.$('.infobox-error')[0].textContent.trim()).toBe(
+          'The user attempted to register an authenticator that contains one of the credentials'
+          + ' already registered with the relying party.'
+        );
+        expect(testContext.view.$('.webauthn-setup').css('display')).not.toBe('none');
+        expect(testContext.view.form.webauthnAbortController).toBe(null);
+        done();
+      })
+      .catch(done.fail);
+  });
+
   it('excludeCredentials includes transports from authenticatorEnrollments when available', function(done) {
     const newCredential = {
       response: {
@@ -701,7 +726,7 @@ describe('v2/view-builder/views/webauthn/EnrollWebauthnView', function() {
       .catch(done.fail);
   });
 
-  it('credentials.get should be called with empty excludeCredentials when requreResidentKey=true', function(done) {
+  it('credentials.create should be called with enrolled excludeCredentials when requireResidentKey=true', function(done) {
     const newCredential = {
       response: {
         clientDataJSON: 123,
@@ -716,8 +741,6 @@ describe('v2/view-builder/views/webauthn/EnrollWebauthnView', function() {
 
     const currentAuthenticator = JSON.parse(JSON.stringify(EnrollWebauthnResponse.currentAuthenticator.value));
     currentAuthenticator.contextualData.activationData.authenticatorSelection.requireResidentKey = true;
-    testContext.init(currentAuthenticator);
-
     testContext.init(currentAuthenticator, EnrollWebauthnResponse.authenticatorEnrollments);
     testContext.view.$('.webauthn-setup').click();
 
@@ -753,10 +776,50 @@ describe('v2/view-builder/views/webauthn/EnrollWebauthnView', function() {
               appid: 'http://idx.okta1.com:1802',
             },
             hints: ['security-key'],
-            excludeCredentials: [],
+            excludeCredentials: [
+              {
+                type: 'public-key',
+                id: CryptoUtil.strToBin(
+                  'hpxQXbu5R5Y2JMqpvtE9Oo9FdwO6z2kMR-ZQkAb6p6GSguXQ57oVXKvpVHT2fyCR_m2EL1vIgszxi00kyFIX6w'
+                ),
+              },
+              {
+                type: 'public-key',
+                id: CryptoUtil.strToBin(
+                  '7Ag2iWUqfz0SanWDj-ZZ2fpDsgiEDt_08O1VSSRZHpgkUS1zhLSyWYDrxXXB5VE_w1iiqSvPaRgXcmG5rPwB-w'
+                ),
+              },
+            ],
           },
           signal: jasmine.any(Object),
         });
+        done();
+      })
+      .catch(done.fail);
+  });
+
+  it('credentials.create is called with empty excludeCredentials when authenticatorEnrollments is absent and requireResidentKey=true', function(done) {
+    const newCredential = {
+      response: {
+        clientDataJSON: 123,
+        attestationObject: 234,
+        getTransports: function() { return 345; },
+      },
+      getClientExtensionResults: function() { return 456; },
+    };
+    spyOn(webauthn, 'isNewApiAvailable').and.callFake(() => true);
+    spyOn(navigator.credentials, 'create').and.returnValue(Promise.resolve(newCredential));
+    spyOn(BaseForm.prototype, 'saveForm');
+
+    const currentAuthenticator = JSON.parse(JSON.stringify(EnrollWebauthnResponse.currentAuthenticator.value));
+    currentAuthenticator.contextualData.activationData.authenticatorSelection.requireResidentKey = true;
+    testContext.init(currentAuthenticator);
+    testContext.view.options.appState.unset('authenticatorEnrollments');
+    testContext.view.$('.webauthn-setup').click();
+
+    Expect.waitForSpyCall(testContext.view.form.saveForm)
+      .then(() => {
+        expect(navigator.credentials.create.calls.mostRecent().args[0].publicKey.excludeCredentials).toEqual([]);
         done();
       })
       .catch(done.fail);
