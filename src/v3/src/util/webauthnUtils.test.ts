@@ -20,7 +20,12 @@ import {
 } from '@okta/okta-auth-js';
 import { getMockCreateCredentialsResponse, getStubTransactionWithNextStep } from 'src/mocks/utils/utils';
 
-import { isRelyingPartyIdMismatchError, webAuthNAuthenticationHandler, webAuthNEnrollmentHandler } from '.';
+import {
+  isCredentialExcludedError,
+  isRelyingPartyIdMismatchError,
+  webAuthNAuthenticationHandler,
+  webAuthNEnrollmentHandler,
+} from '.';
 
 jest.mock('./locUtil', () => ({
   loc: jest.fn().mockImplementation((key: string, _bundle: string, params?: unknown[]) => {
@@ -50,6 +55,28 @@ describe('isRelyingPartyIdMismatchError', () => {
     expect(isRelyingPartyIdMismatchError(null)).toBe(false);
     expect(isRelyingPartyIdMismatchError(undefined)).toBe(false);
     expect(isRelyingPartyIdMismatchError('string')).toBe(false);
+  });
+});
+
+describe('isCredentialExcludedError', () => {
+  it('should return true for a DOMException with name InvalidStateError and code 11', () => {
+    const error = new DOMException('The object is in an invalid state.', 'InvalidStateError');
+    expect(isCredentialExcludedError(error)).toBe(true);
+  });
+
+  it('should return false for a regular Error', () => {
+    expect(isCredentialExcludedError(new Error('InvalidStateError'))).toBe(false);
+  });
+
+  it('should return false for a DOMException with a different name', () => {
+    const error = new DOMException('not allowed', 'NotAllowedError');
+    expect(isCredentialExcludedError(error)).toBe(false);
+  });
+
+  it('should return false for non-error values', () => {
+    expect(isCredentialExcludedError(null)).toBe(false);
+    expect(isCredentialExcludedError(undefined)).toBe(false);
+    expect(isCredentialExcludedError('string')).toBe(false);
   });
 });
 
@@ -160,6 +187,15 @@ describe('WebAuthN Util Tests', () => {
 
     await expect(webAuthNEnrollmentHandler(transaction))
       .rejects.toThrow('signin.passkeys.error.SecurityError');
+  });
+
+  it('should throw localized error when credentials.create rejects because a credential is excluded', async () => {
+    mockCredentialsContainer.create = jest.fn().mockRejectedValueOnce(
+      new DOMException('The object is in an invalid state.', 'InvalidStateError'),
+    );
+
+    await expect(webAuthNEnrollmentHandler(transaction))
+      .rejects.toThrow('oie.enroll.webauthn.error.credentialExcluded');
   });
 
   it('should create clientData, authenticatorData, & signatureData parameters when authenticating with webauthn',

@@ -148,9 +148,9 @@ const Body = BaseForm.extend({
     const relatesToObject = this.options.currentViewState.relatesTo;
     const activationData = relatesToObject?.value.contextualData.activationData;
     if (webauthn.isNewApiAvailable()) {
-      const excludeCredentials = activationData.authenticatorSelection?.requireResidentKey === true ?
-        [] :
-        getExcludeCredentials(this.options.appState.get('authenticatorEnrollments').value);
+      // Exclude enrolled credentials for resident key enrollment too, as Gen 3 does: otherwise a
+      // synced passkey provider silently overwrites the existing passkey (OKTA-1322073).
+      const excludeCredentials = getExcludeCredentials(this.options.appState.get('authenticatorEnrollments')?.value);
       const options = _.extend({}, activationData, {
         challenge: CryptoUtil.strToBin(activationData.challenge),
         user: {
@@ -189,6 +189,14 @@ const Body = BaseForm.extend({
             this.model.trigger('error', this.model, {
               responseJSON: {
                 errorSummary: loc('signin.passkeys.error.SecurityError', 'login')
+              }
+            });
+            return;
+          }
+          if (webauthn.isCredentialExcludedError(error)) {
+            this.model.trigger('error', this.model, {
+              responseJSON: {
+                errorSummary: loc('oie.enroll.webauthn.error.credentialExcluded', 'login')
               }
             });
             return;

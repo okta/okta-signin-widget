@@ -63,6 +63,15 @@ export const isRelyingPartyIdMismatchError = (error: unknown): boolean => (
 );
 
 /**
+ * credentials.create() rejects with InvalidStateError (code 11) when the authenticator
+ * already holds a credential from excludeCredentials.
+ */
+export const isCredentialExcludedError = (error: unknown): boolean => (
+  (error as DOMException)?.name === 'InvalidStateError'
+  && (error as DOMException)?.code === 11
+);
+
+/**
  * Uses the Web Authentication API to generate credentials for enrolling
  * a user into the WebAuthN flow
  *
@@ -97,6 +106,9 @@ export const webAuthNEnrollmentHandler: WebAuthNEnrollmentHandler = async (trans
   } catch (error) {
     if (isRelyingPartyIdMismatchError(error)) {
       throw new Error(loc('signin.passkeys.error.SecurityError', 'login'));
+    }
+    if (isCredentialExcludedError(error)) {
+      throw new Error(loc('oie.enroll.webauthn.error.credentialExcluded', 'login'));
     }
     throw error;
   }
