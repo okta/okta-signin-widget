@@ -204,7 +204,7 @@ export function doChallenge(view, fromView) {
       postRender() {
         if (fromView === IDENTIFIER_FLOW) {
           this.$('.spinner').removeClass(HIDE_CLASS);
-          setTimeout(_.bind(()=> {
+          this.spinnerTimeout = setTimeout(_.bind(()=> {
             const data = { label: loc('goback', 'login') };
             this.options.appState.trigger('updateFooterLink', data);
             this.$('.spinner').addClass(HIDE_CLASS);
@@ -213,6 +213,11 @@ export function doChallenge(view, fromView) {
         } else {
           this.$('.universalLinkContent').removeClass(HIDE_CLASS);
         }
+      },
+      remove() {
+        View.prototype.remove.apply(this, arguments);
+        // don't let a removed view update the footer link of the next view
+        clearTimeout(this.spinnerTimeout);
       },
     }));
     view.add(createButton({
@@ -249,7 +254,7 @@ export function doChallenge(view, fromView) {
       postRender() {
         if (fromView === IDENTIFIER_FLOW) {
           this.$('.spinner').removeClass(HIDE_CLASS);
-          setTimeout(_.bind(()=> {
+          this.spinnerTimeout = setTimeout(_.bind(()=> {
             const data = { label: loc('goback', 'login') };
             this.options.appState.trigger('updateFooterLink', data);
             this.$('.spinner').addClass(HIDE_CLASS);
@@ -258,6 +263,11 @@ export function doChallenge(view, fromView) {
         } else {
           this.$('.appLinkContent').removeClass(HIDE_CLASS);
         }
+      },
+      remove() {
+        View.prototype.remove.apply(this, arguments);
+        // don't let a removed view update the footer link of the next view
+        clearTimeout(this.spinnerTimeout);
       },
     }));
     view.add(createButton({

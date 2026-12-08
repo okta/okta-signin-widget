@@ -277,7 +277,10 @@ describe('v2/utils/ChallengeViewUtil', function() {
     expect(Util.redirect).toHaveBeenCalledWith(deviceChallenge.href);
   });
 
-  describe('UNIVERSAL_LINK_CHALLENGE spinner (OKTA-1335415)', function() {
+  describe.each([
+    ['UNIVERSAL_LINK_CHALLENGE', Enums.UNIVERSAL_LINK_CHALLENGE, '.universalLinkContent'],
+    ['APP_LINK_CHALLENGE', Enums.APP_LINK_CHALLENGE, '.appLinkContent'],
+  ])('%s spinner (OKTA-1335415)', function(_name, challengeMethod, contentSelector) {
     let expectedAddArgs;
     let content;
     let button;
@@ -286,16 +289,17 @@ describe('v2/utils/ChallengeViewUtil', function() {
       jest.useFakeTimers();
       expectedAddArgs = [];
       spyOn(testView, 'getDeviceChallengePayload').and.callFake(() => ({
-        'challengeMethod': Enums.UNIVERSAL_LINK_CHALLENGE,
+        challengeMethod,
         'href': 'testHref'
       }));
       spyOn(testView, 'add').and.callFake((addArg) => {expectedAddArgs.push(addArg);});
       spyOn(View, 'extend').and.callFake((extendArg) => extendArg);
+      spyOn(View.prototype, 'remove');
 
       // minimal stand-ins for the rendered content view and button
       const elements = {
         '.spinner': { addClass: jest.fn(), removeClass: jest.fn() },
-        '.universalLinkContent': { addClass: jest.fn(), removeClass: jest.fn() },
+        [contentSelector]: { addClass: jest.fn(), removeClass: jest.fn() },
       };
       content = {
         $: (selector) => elements[selector],
@@ -315,13 +319,13 @@ describe('v2/utils/ChallengeViewUtil', function() {
       expectedAddArgs[1].prototype.postRender.call(button);
 
       expect(content.elements['.spinner'].removeClass).toHaveBeenCalledWith('hide');
-      expect(content.elements['.universalLinkContent'].removeClass).not.toHaveBeenCalled();
+      expect(content.elements[contentSelector].removeClass).not.toHaveBeenCalled();
       expect(button.$el.removeClass).not.toHaveBeenCalled();
 
       jest.advanceTimersByTime(FASTPASS_FALLBACK_SPINNER_TIMEOUT);
 
       expect(content.elements['.spinner'].addClass).toHaveBeenCalledWith('hide');
-      expect(content.elements['.universalLinkContent'].removeClass).toHaveBeenCalledWith('hide');
+      expect(content.elements[contentSelector].removeClass).toHaveBeenCalledWith('hide');
       expect(button.$el.removeClass).toHaveBeenCalledWith('hide');
       expect(content.options.appState.trigger)
         .toHaveBeenCalledWith('updateFooterLink', { label: loc('goback', 'login') });
@@ -333,8 +337,20 @@ describe('v2/utils/ChallengeViewUtil', function() {
       expectedAddArgs[1].prototype.postRender.call(button);
 
       expect(content.elements['.spinner'].removeClass).not.toHaveBeenCalled();
-      expect(content.elements['.universalLinkContent'].removeClass).toHaveBeenCalledWith('hide');
+      expect(content.elements[contentSelector].removeClass).toHaveBeenCalledWith('hide');
       expect(button.$el.removeClass).toHaveBeenCalledWith('hide');
+    });
+
+    it('does not update the footer link after the view is removed', function() {
+      doChallenge(testView, IDENTIFIER_FLOW);
+      expectedAddArgs[0].postRender.call(content);
+      expectedAddArgs[0].remove.call(content);
+
+      jest.advanceTimersByTime(FASTPASS_FALLBACK_SPINNER_TIMEOUT);
+
+      expect(View.prototype.remove).toHaveBeenCalled();
+      expect(content.options.appState.trigger).not.toHaveBeenCalled();
+      expect(content.elements['.spinner'].addClass).not.toHaveBeenCalled();
     });
   });
 
