@@ -682,7 +682,8 @@ test
     const deviceChallengePollPageObject = new DeviceChallengePollPageObject(t);
     await t.expect(deviceChallengePollPageObject.getBeaconSelector()).contains(BEACON_CLASS);
     await t.expect(deviceChallengePollPageObject.getFormTitle()).eql('Sign in with Okta FastPass');
-    await t.expect(await deviceChallengePollPageObject.hasSpinner()).eql(true);
+    // no spinner on challenge-poll: Okta Verify is only launched by tapping the button (OKTA-1335415)
+    await t.expect(await deviceChallengePollPageObject.hasSpinner()).eql(false);
     await t.expect(deviceChallengePollPageObject.getPrimaryButtonText()).eql('Open Okta Verify');
     await t.expect(deviceChallengePollPageObject.getFooterLink().exists).eql(false);
     // in v3 all cancel buttons are the same so skip this assertion

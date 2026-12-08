@@ -965,11 +965,20 @@ test
     const deviceChallengePollPageObject = new DeviceChallengePollPageObject(t);
     await t.expect(deviceChallengePollPageObject.getBeaconSelector()).contains(BEACON_CLASS);
     await t.expect(deviceChallengePollPageObject.getFormTitle()).eql('Sign in with Okta FastPass');
+
+    // same as app link: spinner shows briefly after launching from the identifier view (OKTA-1335415)
     await t.expect(await deviceChallengePollPageObject.hasSpinner()).eql(true);
+    await t.expect(deviceChallengePollPageObject.getFooterCancelPollingLink().exists).eql(true);
+
+    await t.wait(5000); // wait for FASTPASS_FALLBACK_SPINNER_TIMEOUT
+
+    await t.expect(deviceChallengePollPageObject.waitForPrimaryButtonAfterSpinner().innerText).eql('Open Okta Verify');
+    await t.expect(await deviceChallengePollPageObject.hasSpinner()).eql(false);
     await t.expect(deviceChallengePollPageObject.getPrimaryButtonText()).eql('Open Okta Verify');
     if(!userVariables.gen3) {
       await t.expect(deviceChallengePollPageObject.getFooterCancelPollingLink().exists).eql(false);
     }
+    await t.expect(deviceChallengePollPageObject.getFooterSignOutLink().innerText).eql('Back to sign in');
     deviceChallengePollPageObject.clickLaunchOktaVerifyButton();
     await t.expect(getPageUrl()).contains('okta-verify.html');
   });
