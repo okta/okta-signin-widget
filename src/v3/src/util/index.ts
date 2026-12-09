@@ -51,6 +51,7 @@ export * from './punctuate';
 export * from './removeFieldLevelMessages';
 export * from './rendererUtils';
 export * from './resetMessagesToInputs';
+export * from './sentryAuthTrace';
 export * from './sentryFeedback';
 export * from './sessionStorage';
 export * from './settingsUtils';

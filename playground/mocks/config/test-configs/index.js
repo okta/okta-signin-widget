@@ -24,5 +24,6 @@ module.exports = {
   EnrollAuthenticatorEmail: require('./EnrollAuthenticatorEmail'),
   UserUnlockAccountLandingApp: require('./UserUnlockAccountLandingApp'),
   DeviceCodeActivate: require('./DeviceCodeActivate'),
-  FeedbackDemo: require('./FeedbackDemo')
+  FeedbackDemo: require('./FeedbackDemo'),
+  AuthFlowTracingDemo: require('./AuthFlowTracingDemo')
 };
