@@ -1,0 +1,319 @@
+import DeviceTrust, { toChallengeResponseHeader } from 'util/DeviceTrust';
+import Logger from 'util/Logger';
+
+type TestWindow = Window & {
+  chrome?: {
+    enterprise?: {
+      deviceTrust?: {
+        getAttestation: (challengeRequest: string) => Promise<unknown>;
+      };
+    };
+  };
+};
+
+describe('util/DeviceTrust', () => {
+  const testWindow = window as TestWindow;
+  let originalChrome: TestWindow['chrome'];
+
+  beforeEach(() => {
+    originalChrome = testWindow.chrome;
+  });
+
+  afterEach(() => {
+    if (originalChrome) {
+      testWindow.chrome = originalChrome;
+    } else {
+      delete testWindow.chrome;
+    }
+    jest.useRealTimers();
+  });
+
+  it('calls the Chromium enterprise Device Trust API', async () => {
+    const getAttestation = jest.fn().mockResolvedValue('challenge_response');
+    testWindow.chrome = {
+      enterprise: {
+        deviceTrust: { getAttestation },
+      },
+    };
+
+    await expect(DeviceTrust.getAttestation('challenge_request'))
+      .resolves.toBe('challenge_response');
+    expect(getAttestation).toHaveBeenCalledWith('challenge_request');
+  });
+
+  it('waits for the Device Trust API to become available', async () => {
+    jest.useFakeTimers();
+    testWindow.chrome = undefined;
+
+    const request = DeviceTrust.getAttestation('challenge_request');
+    const getAttestation = jest.fn().mockResolvedValue('challenge_response');
+    testWindow.chrome = {
+      enterprise: {
+        deviceTrust: { getAttestation },
+      },
+    };
+
+    expect(getAttestation).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(50);
+
+    await expect(request).resolves.toBe('challenge_response');
+    expect(getAttestation).toHaveBeenCalledWith('challenge_request');
+  });
+
+  it('rejects when the API is unavailable after the discovery deadline', async () => {
+    jest.useFakeTimers();
+    testWindow.chrome = undefined;
+
+    const request = DeviceTrust.getAttestation('challenge_request');
+    const assertion = expect(request).rejects.toMatchObject({
+      code: 'API_UNAVAILABLE',
+      message: 'Timed out waiting for the Chrome Device Trust API.',
+    });
+
+    jest.advanceTimersByTime(5000);
+    await assertion;
+  });
+
+  it('rejects immediately with an actionable error inside an iframe', async () => {
+    const getAttestation = jest.fn().mockResolvedValue('challenge_response');
+    testWindow.chrome = {
+      enterprise: {
+        deviceTrust: { getAttestation },
+      },
+    };
+    spyOn(DeviceTrust, 'isTopLevelFrame').and.returnValue(false);
+
+    const request = DeviceTrust.getAttestation('challenge_request');
+
+    await expect(request).rejects.toMatchObject({
+      code: 'UNSUPPORTED_FRAME',
+      message: 'Chrome Device Trust is only available in the top-level frame.',
+    });
+    expect(getAttestation).not.toHaveBeenCalled();
+  });
+
+  it('rejects when the browser never settles the attestation', async () => {
+    let timeoutMs: number | undefined;
+    const getAttestation = jest.fn().mockReturnValue(new Promise(() => {}));
+    testWindow.chrome = {
+      enterprise: {
+        deviceTrust: { getAttestation },
+      },
+    };
+    jest.spyOn(window, 'setTimeout').mockImplementation(((handler: TimerHandler, timeout?: number) => {
+      timeoutMs = timeout;
+      if (typeof handler === 'function') {
+        handler();
+      }
+      return 1;
+    }) as typeof window.setTimeout);
+
+    const request = DeviceTrust.getAttestation('challenge_request');
+    await expect(request).rejects.toMatchObject({
+      code: 'ATTESTATION_TIMEOUT',
+      message: 'The Chrome Device Trust API did not return a challenge response in time.',
+    });
+    expect(timeoutMs).toBe(15000);
+  });
+
+  it('serializes an object result so the server receives the same shape', async () => {
+    spyOn(Logger, 'warn');
+    testWindow.chrome = {
+      enterprise: {
+        deviceTrust: {
+          getAttestation: () => Promise.resolve({ challengeResponse: 'signed' }),
+        },
+      },
+    };
+
+    await expect(DeviceTrust.getAttestation('challenge_request'))
+      .resolves.toBe('{"challengeResponse":"signed"}');
+    expect(Logger.warn).toHaveBeenCalledWith(
+      'The Chrome Device Trust API returned an object instead of a string.'
+    );
+  });
+
+  it('rejects an empty challenge response instead of submitting it', async () => {
+    testWindow.chrome = {
+      enterprise: {
+        deviceTrust: {
+          getAttestation: () => Promise.resolve(''),
+        },
+      },
+    };
+
+    await expect(DeviceTrust.getAttestation('challenge_request')).rejects.toMatchObject({
+      code: 'EMPTY_RESULT',
+      message: 'The Chrome Device Trust API returned no challenge response.',
+    });
+  });
+
+  it('serializes an object without assuming its browser-owned shape', async () => {
+    spyOn(Logger, 'warn');
+    testWindow.chrome = {
+      enterprise: {
+        deviceTrust: {
+          getAttestation: () => Promise.resolve({ errorCode: 'JS_BRIDGE_ERROR' }),
+        },
+      },
+    };
+
+    await expect(DeviceTrust.getAttestation('challenge_request'))
+      .resolves.toBe('{"errorCode":"JS_BRIDGE_ERROR"}');
+    expect(Logger.warn).toHaveBeenCalledWith(
+      'The Chrome Device Trust API returned an object instead of a string.'
+    );
+  });
+
+  it('rejects a primitive challenge response', async () => {
+    testWindow.chrome = {
+      enterprise: {
+        deviceTrust: {
+          getAttestation: () => Promise.resolve(42),
+        },
+      },
+    };
+
+    await expect(DeviceTrust.getAttestation('challenge_request')).rejects.toMatchObject({
+      code: 'INVALID_RESULT',
+      message: 'The Chrome Device Trust API returned an invalid challenge response.',
+    });
+  });
+
+  it('rejects a null challenge response', async () => {
+    testWindow.chrome = {
+      enterprise: {
+        deviceTrust: {
+          getAttestation: () => Promise.resolve(null),
+        },
+      },
+    };
+
+    await expect(DeviceTrust.getAttestation('challenge_request')).rejects.toMatchObject({
+      code: 'EMPTY_RESULT',
+      message: 'The Chrome Device Trust API returned no challenge response.',
+    });
+  });
+
+  it('converts a synchronous browser API exception into a rejection', async () => {
+    const error = new Error('Browser call failed.');
+    testWindow.chrome = {
+      enterprise: {
+        deviceTrust: {
+          getAttestation: () => {
+            throw error;
+          },
+        },
+      },
+    };
+
+    await expect(DeviceTrust.getAttestation('challenge_request')).rejects.toBe(error);
+  });
+  describe('toChallengeResponseHeader', () => {
+    it('wraps a bare signed response in the envelope the backend reads', () => {
+      expect(toChallengeResponseHeader('c2lnbmVk')).toBe('{"challengeResponse":"c2lnbmVk"}');
+    });
+
+    it('passes an attestation that is already an envelope through unchanged', () => {
+      expect(toChallengeResponseHeader('{"challengeResponse":"c2lnbmVk"}'))
+        .toBe('{"challengeResponse":"c2lnbmVk"}');
+    });
+
+    it('wraps JSON that is not an envelope', () => {
+      expect(toChallengeResponseHeader('{"errorCode":"JS_BRIDGE_ERROR"}'))
+        .toBe(JSON.stringify({ challengeResponse: '{"errorCode":"JS_BRIDGE_ERROR"}' }));
+    });
+  });
+
+  describe('runChallenge', () => {
+    const challengeUrl = 'https://acme.okta.com/idp/device/dic123/challenge?transactionHandle=dit456';
+    const challengeResponseUrl = 'https://acme.okta.com/idp/device/dic123/challenge-response?transactionHandle=dit456';
+    const testGlobal = globalThis as unknown as { fetch?: typeof fetch };
+    let originalFetch: typeof fetch | undefined;
+    let fetchMock: jest.Mock;
+
+    const jsonResponse = (status: number, body?: unknown) => ({
+      ok: status >= 200 && status < 300,
+      status,
+      json: () => Promise.resolve(body),
+    });
+
+    beforeEach(() => {
+      originalFetch = testGlobal.fetch;
+      fetchMock = jest.fn();
+      testGlobal.fetch = fetchMock as unknown as typeof fetch;
+      spyOn(Logger, 'error');
+    });
+
+    afterEach(() => {
+      testGlobal.fetch = originalFetch;
+    });
+
+    it('fetches the challenge, attests it and sends the signed response in the challenge-response header', async () => {
+      const getAttestation = jest.fn().mockResolvedValue('c2lnbmVk');
+      testWindow.chrome = { enterprise: { deviceTrust: { getAttestation } } };
+      fetchMock
+        .mockResolvedValueOnce(jsonResponse(200, { challenge: 'Y2hhbGxlbmdl', challengeResponseUrl }))
+        .mockResolvedValueOnce(jsonResponse(200));
+
+      await expect(DeviceTrust.runChallenge(challengeUrl)).resolves.toBeUndefined();
+
+      expect(fetchMock).toHaveBeenNthCalledWith(1, challengeUrl, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      });
+      expect(getAttestation).toHaveBeenCalledWith('Y2hhbGxlbmdl');
+      expect(fetchMock).toHaveBeenNthCalledWith(2, challengeResponseUrl, {
+        method: 'GET',
+        headers: { 'x-verified-access-challenge-response': '{"challengeResponse":"c2lnbmVk"}' },
+      });
+      expect(Logger.error).not.toHaveBeenCalled();
+    });
+
+    it('reports a failed attestation by calling challenge-response without the header', async () => {
+      const getAttestation = jest.fn().mockRejectedValue(Object.assign(new Error('refused'), { code: 'URL_NOT_ALLOWED' }));
+      testWindow.chrome = { enterprise: { deviceTrust: { getAttestation } } };
+      fetchMock
+        .mockResolvedValueOnce(jsonResponse(200, { challenge: 'Y2hhbGxlbmdl', challengeResponseUrl }))
+        .mockResolvedValueOnce(jsonResponse(400));
+
+      await expect(DeviceTrust.runChallenge(challengeUrl)).resolves.toBeUndefined();
+
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock).toHaveBeenLastCalledWith(challengeResponseUrl, { method: 'GET', headers: {} });
+      expect(Logger.error).toHaveBeenCalled();
+    });
+
+    it('reports a missing challenge by calling challenge-response without the header', async () => {
+      const getAttestation = jest.fn();
+      testWindow.chrome = { enterprise: { deviceTrust: { getAttestation } } };
+      fetchMock
+        .mockResolvedValueOnce(jsonResponse(200, { challenge: '', challengeResponseUrl }))
+        .mockResolvedValueOnce(jsonResponse(400));
+
+      await expect(DeviceTrust.runChallenge(challengeUrl)).resolves.toBeUndefined();
+
+      expect(getAttestation).not.toHaveBeenCalled();
+      expect(fetchMock).toHaveBeenLastCalledWith(challengeResponseUrl, { method: 'GET', headers: {} });
+    });
+
+    it('stops without attesting when the challenge request fails', async () => {
+      const getAttestation = jest.fn();
+      testWindow.chrome = { enterprise: { deviceTrust: { getAttestation } } };
+      fetchMock.mockResolvedValueOnce(jsonResponse(502));
+
+      await expect(DeviceTrust.runChallenge(challengeUrl)).resolves.toBeUndefined();
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(getAttestation).not.toHaveBeenCalled();
+      expect(Logger.error).toHaveBeenCalled();
+    });
+
+    it('never rejects, even when the network fails', async () => {
+      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+      await expect(DeviceTrust.runChallenge(challengeUrl)).resolves.toBeUndefined();
+      expect(Logger.error).toHaveBeenCalled();
+    });
+  });
+});

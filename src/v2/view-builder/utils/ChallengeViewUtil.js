@@ -260,7 +260,14 @@ export function doChallenge(view, fromView) {
             <div class="spinner"></div>
           `
     }));
-    view.doChromeDTC(deviceChallenge);
+    // Chrome on iOS has no header-based Device Trust: it exposes a page API instead, so the widget
+    // fetches the challenge and submits the signed response itself.
+    // TEMP(OKTA-1322907): isMac() included for local laptop testing only; revert before merge.
+    if (BrowserFeatures.isIOS() || BrowserFeatures.isMac()) {
+      view.doChromeDTCJS(deviceChallenge);
+    } else {
+      view.doChromeDTC(deviceChallenge);
+    }
     break;
   }
 }

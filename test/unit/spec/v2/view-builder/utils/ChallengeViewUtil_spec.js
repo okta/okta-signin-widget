@@ -13,6 +13,7 @@ describe('v2/utils/ChallengeViewUtil', function() {
     doLoopback() {}
     doCustomURI() {}
     doChromeDTC() {}
+    doChromeDTCJS() {}
     removeChildren() {}
     $() {}
     options = {
@@ -336,6 +337,45 @@ describe('v2/utils/ChallengeViewUtil', function() {
             <div class="spinner"></div>
           `.call());
     expect(testView.doChromeDTC).toHaveBeenCalledWith(deviceChallenge);
+  });
+
+  it('CHROME_DTC on iOS runs the challenge through the Device Trust page API', function() {
+    const deviceChallenge = {
+      'challengeMethod': Enums.CHROME_DTC,
+      'href': 'testHref'
+    };
+    spyOn(BrowserFeatures, 'isIOS').and.returnValue(true);
+    spyOn(testView, 'getDeviceChallengePayload').and.callFake(() => deviceChallenge);
+    let expectedAddArg = {};
+    spyOn(testView, 'add').and.callFake((arg) => {expectedAddArg = arg;});
+    spyOn(testView, 'doChromeDTC');
+    spyOn(testView, 'doChromeDTCJS');
+    spyOn(View, 'extend').and.callFake((extendArg) => extendArg);
+
+    doChallenge(testView);
+
+    expect(testView.title).toBe(loc('deviceTrust.sso.redirectText', 'login'));
+    expect(expectedAddArg.className).toBe('chrome-dtc-content');
+    expect(testView.doChromeDTCJS).toHaveBeenCalledWith(deviceChallenge);
+    expect(testView.doChromeDTC).not.toHaveBeenCalled();
+  });
+
+  it('CHROME_DTC on other platforms keeps the hidden iframe', function() {
+    const deviceChallenge = {
+      'challengeMethod': Enums.CHROME_DTC,
+      'href': 'testHref'
+    };
+    spyOn(BrowserFeatures, 'isIOS').and.returnValue(false);
+    spyOn(testView, 'getDeviceChallengePayload').and.callFake(() => deviceChallenge);
+    spyOn(testView, 'add');
+    spyOn(testView, 'doChromeDTC');
+    spyOn(testView, 'doChromeDTCJS');
+    spyOn(View, 'extend').and.callFake((extendArg) => extendArg);
+
+    doChallenge(testView);
+
+    expect(testView.doChromeDTC).toHaveBeenCalledWith(deviceChallenge);
+    expect(testView.doChromeDTCJS).not.toHaveBeenCalled();
   });
 
   describe('getBiometricsErrorOptions', function() {
