@@ -1,6 +1,7 @@
 /* eslint max-statements: [2, 22] */
 import { $ } from '@okta/courage';
 import BaseFormWithPolling from '../internals/BaseFormWithPolling';
+import DeviceTrust from 'util/DeviceTrust';
 import Logger from 'util/Logger';
 import {
   AUTHENTICATOR_CANCEL_ACTION,
@@ -245,6 +246,13 @@ const Body = BaseFormWithPolling.extend({
     this.ulDom && this.ulDom.remove();
     const IframeView = createInvisibleIFrame('chrome-dtc-container', deviceChallenge.href);
     this.ulDom = this.add(IframeView).last();
+  },
+
+  // Chrome on iOS: the widget fetches the challenge, asks Chrome to sign it and sends the signed response.
+  // Polling started in initialize() keeps running and picks up the device signals; a failure is only
+  // logged so sign-in continues without Chrome signals, as on desktop.
+  doChromeDTCJS(deviceChallenge) {
+    return DeviceTrust.runChallenge(deviceChallenge.href);
   },
 
   stopProbing() {
