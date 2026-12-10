@@ -44,6 +44,7 @@ import {
   HttpRequestClient, IdxStatus, IdxTransaction, OktaAuthIdxInterface,
 } from '@okta/okta-auth-js';
 
+import BrowserFeatures from '../../../util/BrowserFeatures';
 import { WidgetProps } from '../types';
 import { getEventContext } from './getEventContext';
 import { resolveSentry } from './sentryFeedback';
@@ -95,16 +96,13 @@ export interface AuthFlowTracer {
 }
 
 /**
- * Whether the browser has the APIs tracing needs. False in IE11. Feature-detected
- * rather than bundle-checked, because the login page serves the v7 wrapper bundle
- * to every browser (same approach as the wrapper's `isLegacyBrowser()`).
+ * Whether tracing can run in this browser. Never in IE11, like the feedback UI
+ * (see isFeedbackAvailable). Also needs WebCrypto for the random trace ids.
  */
 export const hasAuthTraceBrowserSupport = (): boolean => (
   typeof window !== 'undefined'
+  && !BrowserFeatures.isIE()
   && typeof window.crypto?.getRandomValues === 'function'
-  && typeof TextEncoder === 'function'
-  && typeof Element !== 'undefined'
-  && typeof Element.prototype.matches === 'function'
 );
 
 /**

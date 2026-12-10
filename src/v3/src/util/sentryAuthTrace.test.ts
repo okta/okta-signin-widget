@@ -12,6 +12,7 @@
 
 import { IdxStatus, IdxTransaction, OktaAuthIdxInterface } from '@okta/okta-auth-js';
 
+import BrowserFeatures from '../../../util/BrowserFeatures';
 import {
   AuthFlowTracer,
   createAuthFlowTracer,
@@ -122,21 +123,15 @@ describe('sentryAuthTrace', () => {
       expect(resolveAuthTraceSentry({ enabled: true })).toBeUndefined();
     });
 
-    it('is undefined when the IE11 feature check fails', () => {
+    it('is undefined in IE11, like the feedback UI', () => {
       w.Sentry = makeFakeSentry().Sentry;
       expect(hasAuthTraceBrowserSupport()).toBe(true);
-      const { matches } = Element.prototype;
-      // @ts-expect-error simulate IE11
-      Element.prototype.matches = undefined;
-      try {
-        expect(hasAuthTraceBrowserSupport()).toBe(false);
-        expect(resolveAuthTraceSentry({ enabled: true })).toBeUndefined();
-      } finally {
-        Element.prototype.matches = matches;
-      }
+      jest.spyOn(BrowserFeatures, 'isIE').mockReturnValue(true);
+      expect(hasAuthTraceBrowserSupport()).toBe(false);
+      expect(resolveAuthTraceSentry({ enabled: true })).toBeUndefined();
     });
 
-    it('is undefined without WebCrypto (IE11 only has msCrypto)', () => {
+    it('is undefined without WebCrypto', () => {
       w.Sentry = makeFakeSentry().Sentry;
       Object.defineProperty(window, 'crypto', { configurable: true, writable: true, value: {} });
       expect(resolveAuthTraceSentry({ enabled: true })).toBeUndefined();
