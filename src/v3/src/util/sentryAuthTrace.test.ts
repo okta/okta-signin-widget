@@ -14,7 +14,6 @@ import { IdxStatus, IdxTransaction, OktaAuthIdxInterface } from '@okta/okta-auth
 
 import BrowserFeatures from '../../../util/BrowserFeatures';
 import {
-  AuthFlowTracer,
   createAuthFlowTracer,
   getAuthTraceSampleRate,
   hasAuthTraceBrowserSupport,
@@ -140,7 +139,7 @@ describe('sentryAuthTrace', () => {
 
   describe('createAuthFlowTracer', () => {
     let fake: ReturnType<typeof makeFakeSentry>;
-    let tracer: AuthFlowTracer;
+    let tracer: ReturnType<typeof createAuthFlowTracer>;
     let now: number;
 
     // Simulate one request completing, `ms` after the previous one.
@@ -152,7 +151,9 @@ describe('sentryAuthTrace', () => {
 
     const create = (sampleRate = 1, random = () => 0) => {
       fake = makeFakeSentry();
-      tracer = createAuthFlowTracer(fake.Sentry as any, { sampleRate, flow: 'default', random });
+      tracer = createAuthFlowTracer(fake.Sentry as any, {
+        sampleRate, flow: 'default', random, now: () => now,
+      });
     };
 
     beforeEach(() => {
@@ -191,17 +192,17 @@ describe('sentryAuthTrace', () => {
       expect(httpStatus).toBe(200);
     });
 
-    it('tags the step with the factor of the view it was sent from, named scrub-safe', () => {
+    it('tags the step with the factor of the view it was sent from', () => {
       request('/introspect');
       tracer.onTransaction(makeTransaction({ name: 'challenge-authenticator', authenticatorKey: 'okta_password' }));
       request('/challenge/answer');
       tracer.onTransaction(makeTransaction({ name: 'select-authenticator-authenticate' }));
 
       const step = fake.transactions[1].context;
-      expect(step.name).toBe('challenge-factor');
+      expect(step.name).toBe('challenge-authenticator');
       expect(step.tags).toEqual({
         factor: 'okta_password',
-        step: 'challenge-factor',
+        step: 'challenge-authenticator',
         flow: 'default',
         outcome: 'pending',
         isFinal: false,
@@ -238,7 +239,7 @@ describe('sentryAuthTrace', () => {
       request('/authenticators/poll', 50);
       tracer.onTransaction(makeTransaction({ status: IdxStatus.SUCCESS }));
 
-      const pollSpan = fake.transactions.find(({ context }) => context.op === 'auth.step')!;
+      const pollSpan = fake.transactions.find(({ context }) => context.op === 'auth.poll')!;
       expect(pollSpan.context.data.pollCount).toBe(3);
       expect(pollSpan.context.tags.factor).toBe('okta_verify');
       // first poll's start to last poll's end
@@ -264,7 +265,7 @@ describe('sentryAuthTrace', () => {
       request('/challenge/resend');
       tracer.onTransaction(makeTransaction({ name: 'challenge-authenticator', authenticatorKey: 'okta_verify' }));
 
-      expect(ops()).toEqual(['auth.flow', 'auth.step', 'auth.step']);
+      expect(ops()).toEqual(['auth.flow', 'auth.poll', 'auth.step']);
       expect(fake.transactions[1].context.data.pollCount).toBe(2);
       expect(fake.transactions[2].context.data.pollCount).toBeUndefined();
     });
@@ -300,6 +301,77 @@ describe('sentryAuthTrace', () => {
       expect(ops()).toEqual(['auth.flow', 'auth.flow.total']);
       expect(fake.transactions[0].context.tags).toMatchObject({ outcome: 'error', isFinal: true });
       expect(JSON.stringify(fake.transactions)).not.toContain('expired');
+    });
+
+    it('drops a request sent from an earlier view, e.g. a poll in flight when the view changed', () => {
+      request('/introspect');
+      tracer.onTransaction(makeTransaction({ name: 'challenge-authenticator', authenticatorKey: 'okta_verify' }));
+      const pollStart = now;
+      request('/challenge', 100);
+      tracer.onTransaction(makeTransaction({ name: 'select-authenticator-authenticate' }));
+      // the poll sent from the push view resolves now
+      tracer.onRequest(`${BASE}/challenge/poll`, { start: pollStart, end: now, httpStatus: 200 });
+      request('/challenge', 100);
+      tracer.onTransaction(makeTransaction({ name: 'challenge-authenticator', authenticatorKey: 'phone_number' }));
+
+      expect(ops()).toEqual(['auth.flow', 'auth.step', 'auth.step']);
+    });
+
+    it('keeps background polls apart from the view\'s own request', () => {
+      request('/introspect');
+      tracer.onTransaction(makeTransaction({ name: 'challenge-authenticator', authenticatorKey: 'okta_email' }));
+      request('/challenge/poll', 4000);
+      request('/challenge/poll', 4000);
+      request('/challenge/answer', 200);
+      tracer.onTransaction(makeTransaction({ status: IdxStatus.SUCCESS }));
+
+      expect(ops()).toEqual(['auth.flow', 'auth.poll', 'auth.step', 'auth.flow.total']);
+      const answer = fake.transactions[2];
+      expect(answer.finishedAt! - answer.context.startTimestamp).toBeCloseTo(0.2);
+    });
+
+    it('sends a failed request without a new view as an error step', () => {
+      request('/introspect');
+      tracer.onTransaction(makeTransaction({ name: 'identify' }));
+      now += 1000;
+      request('/idx/identify', 300, 503);
+      tracer.onError();
+      now += 30000; // the user retries later
+      request('/idx/identify', 200);
+      tracer.onTransaction(makeTransaction({ name: 'challenge-authenticator', authenticatorKey: 'okta_password' }));
+
+      expect(ops()).toEqual(['auth.flow', 'auth.step', 'auth.step']);
+      const [, failed, retry] = fake.transactions;
+      expect(failed.context.tags).toMatchObject({ step: 'identify', outcome: 'error', isFinal: false });
+      expect(failed.httpStatus).toBe(503);
+      // the retry is timed on its own, not from the failed attempt
+      expect(retry.finishedAt! - retry.context.startTimestamp).toBeCloseTo(0.2);
+    });
+
+    it('marks a non-error end view (e.g. "check your email") as outcome terminal', () => {
+      request('/introspect');
+      tracer.onTransaction(makeTransaction({ name: 'identify' }));
+      request('/idx/identify');
+      tracer.onTransaction(makeTransaction({
+        status: IdxStatus.TERMINAL,
+        messages: [{ class: 'INFO', message: 'Please return to the original tab.' }],
+      }));
+
+      expect(ops()).toEqual(['auth.flow', 'auth.step', 'auth.flow.total']);
+      expect(fake.transactions[2].context.tags).toMatchObject({ outcome: 'terminal', isFinal: true });
+    });
+
+    it('counts a success redirect with only a skip remediation (safe mode) as success', () => {
+      request('/introspect');
+      tracer.onTransaction(makeTransaction({ name: 'identify' }));
+      request('/idx/identify');
+      tracer.onTransaction({
+        ...makeTransaction({ name: 'skip' }),
+        context: { success: { name: 'success-redirect' } },
+      } as unknown as IdxTransaction);
+
+      expect(ops()).toEqual(['auth.flow', 'auth.step', 'auth.flow.total']);
+      expect(fake.transactions[2].context.tags).toMatchObject({ outcome: 'success', isFinal: true });
     });
 
     it('starts a new trace on /introspect', () => {
@@ -420,7 +492,7 @@ describe('sentryAuthTrace', () => {
     it('reports each request with its timing and status, and passes the response through', async () => {
       const response = { status: 200, responseText: '{}' };
       const client = makeClient(jest.fn().mockResolvedValue(response));
-      const tracer = { onRequest: jest.fn(), onTransaction: jest.fn() };
+      const tracer = { onRequest: jest.fn() };
       instrumentAuthClient(client, tracer);
 
       await expect(client.options.httpRequestClient!('POST', `${BASE}/introspect`, {}))
@@ -434,20 +506,42 @@ describe('sentryAuthTrace', () => {
     it('reports failed requests and still rejects', async () => {
       const error = { status: 401 };
       const client = makeClient(jest.fn().mockRejectedValue(error));
-      const tracer = { onRequest: jest.fn(), onTransaction: jest.fn() };
+      const tracer = { onRequest: jest.fn() };
       instrumentAuthClient(client, tracer);
 
       await expect(client.options.httpRequestClient!('POST', `${BASE}/identify`, {})).rejects.toBe(error);
       expect(tracer.onRequest).toHaveBeenCalledWith(`${BASE}/identify`, expect.objectContaining({ httpStatus: 401 }));
     });
 
-    it('wraps only once', () => {
-      const client = makeClient(jest.fn());
-      const tracer = { onRequest: jest.fn(), onTransaction: jest.fn() };
-      instrumentAuthClient(client, tracer);
+    it('wraps once, and reports to the latest mount\'s tracer (remount on the same client)', async () => {
+      const client = makeClient(jest.fn().mockResolvedValue({ status: 200 }));
+      const first = { onRequest: jest.fn() };
+      const second = { onRequest: jest.fn() };
+      const detachFirst = instrumentAuthClient(client, first);
       const wrapped = client.options.httpRequestClient;
-      instrumentAuthClient(client, tracer);
+      detachFirst(); // widget.remove()
+      instrumentAuthClient(client, second); // widget.showSignIn() again
       expect(client.options.httpRequestClient).toBe(wrapped);
+
+      await client.options.httpRequestClient!('POST', `${BASE}/introspect`, {});
+      expect(first.onRequest).not.toHaveBeenCalled();
+      expect(second.onRequest).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops reporting after detach, and an old detach doesn\'t unhook a newer tracer', async () => {
+      const client = makeClient(jest.fn().mockResolvedValue({ status: 200 }));
+      const first = { onRequest: jest.fn() };
+      const second = { onRequest: jest.fn() };
+      const detachFirst = instrumentAuthClient(client, first);
+      const detachSecond = instrumentAuthClient(client, second);
+      detachFirst();
+      await client.options.httpRequestClient!('POST', `${BASE}/introspect`, {});
+      expect(second.onRequest).toHaveBeenCalledTimes(1);
+
+      detachSecond();
+      await client.options.httpRequestClient!('POST', `${BASE}/introspect`, {});
+      expect(second.onRequest).toHaveBeenCalledTimes(1);
+      expect(first.onRequest).not.toHaveBeenCalled();
     });
   });
 
@@ -456,6 +550,15 @@ describe('sentryAuthTrace', () => {
       const original = jest.fn();
       const client = makeClient(original);
       expect(setupAuthFlowTracing(client, { enabled: true, sampleRate: 1 })).toBeUndefined();
+      expect(client.options.httpRequestClient).toBe(original);
+    });
+
+    it('sets nothing up at sample rate 0', () => {
+      w.Sentry = makeFakeSentry().Sentry;
+      const original = jest.fn();
+      const client = makeClient(original);
+      expect(setupAuthFlowTracing(client, { enabled: true, sampleRate: 0 })).toBeUndefined();
+      expect(setupAuthFlowTracing(client, { enabled: true })).toBeUndefined();
       expect(client.options.httpRequestClient).toBe(original);
     });
 

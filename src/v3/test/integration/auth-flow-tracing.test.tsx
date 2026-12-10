@@ -73,7 +73,7 @@ describe('auth-flow tracing', () => {
     expect(contexts.map(({ op, name }) => [op, name])).toEqual([
       ['auth.flow', 'introspect'],
       ['auth.step', 'identify'],
-      ['auth.step', 'challenge-factor'],
+      ['auth.step', 'challenge-authenticator'],
       ['auth.flow.total', 'siw.auth_flow.total'],
     ]);
     expect(new Set(contexts.map(({ traceId }) => traceId)).size).toBe(1);

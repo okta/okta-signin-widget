@@ -37,7 +37,8 @@
  *   feedback UI when `window.okta.sentry.replay` is true, i.e. on Okta's wrapper).
  * - Tracing, for the widget's auth-flow traces (`tracing` option): tracesSampleRate 0, as on
  *   the prod login page, so only the widget's explicitly sampled `auth.*` transactions are
- *   sent. No BrowserTracing (no page-load transactions to drop).
+ *   sent, and the same `beforeSendTransaction` scrub (no breadcrumbs or Referer; page URL
+ *   loses its query and token path segments). No BrowserTracing (no page-load transactions).
  * Intentionally omitted (no effect on feedback or tracing): BrowserTracing, the error
  * allow/block lists, org host -> org id URL redaction (there's no org id locally), the
  * replay_event URL scrubbing, and the i18n DOM interceptor.
@@ -210,6 +211,17 @@ const init = (): void => {
         return event;
       }
       return null;
+    },
+    // Transactions skip beforeSend in v7; same scrub as the real wrapper's beforeSendTransaction.
+    beforeSendTransaction: (event) => {
+      delete event.breadcrumbs;
+      if (event.request?.headers?.Referer) {
+        delete event.request.headers.Referer;
+      }
+      if (event.request?.url) {
+        event.request.url = redactUrl(event.request.url);
+      }
+      return event;
     },
   });
 

@@ -21,15 +21,21 @@
  * - One Sentry transaction per step, sent as soon as the step's request completes:
  *   the flow's first step is the trace root (`op: auth.flow`), later steps are its
  *   children (`op: auth.step`). Abandoned flows still report the steps they reached.
- * - On the flow's final step (success or terminal), one `auth.flow.total`
- *   transaction from the first request's start to the last request's end. It
- *   includes the user's think-time (e.g. waiting to approve a push).
- * - Consecutive poll requests become one span with `pollCount`.
+ *   A request that fails without a new view (network error, non-IDX 5xx) is sent
+ *   as its own step with `outcome: error`.
+ * - Polls sent from one view become one `auth.poll` span with `pollCount`, e.g. the
+ *   wait for an Okta Verify push. Requests still in flight when the view changes
+ *   are dropped, since they no longer belong to the view on screen.
+ * - On the flow's final step, one `auth.flow.total` transaction from the first
+ *   request's start to the last request's end. It includes the user's think-time.
+ *   `outcome` is `success` (signed in), `error` (error terminal) or `terminal`
+ *   (other end views, e.g. "check your email" or "continued in another tab").
  * - Sampling is decided once per flow, at flow start, so a sampled flow keeps all
  *   of its steps. The transactions are sent with an explicit `sampled: true`, which
- *   bypasses the wrapper's `tracesSampleRate`.
- * - Only fields listed here are sent (see {@link getTags}, plus `idxStatus`,
- *   `pollCount`, `stepCount` data and the HTTP status): no request or response
+ *   bypasses the wrapper's `tracesSampleRate`. At a rate of 0 nothing is set up.
+ * - Only these fields are sent: the tags from {@link getTags}, data `idxStatus`,
+ *   `pollCount`, `stepCount`, and the HTTP status (Sentry's `setHttpStatus`: an
+ *   `http.status_code` tag, data and the span status). No request or response
  *   bodies, URLs, credentials, tokens, stateHandle, identifier or message text.
  *   Tag names stay clear of the okta-prod `auth*` scrubber (`factor`, not
  *   `authenticatorKey`).
@@ -43,24 +49,28 @@
 import {
   HttpRequestClient, IdxStatus, IdxTransaction, OktaAuthIdxInterface,
 } from '@okta/okta-auth-js';
+import { isUndefined, omitBy } from 'lodash';
 
 import BrowserFeatures from '../../../util/BrowserFeatures';
-import { WidgetProps } from '../types';
+import { IDX_STEP } from '../constants';
+import { MessageType, WidgetProps } from '../types';
 import { getEventContext } from './getEventContext';
+import { isTerminalTransaction } from './idxUtils';
 import { resolveSentry } from './sentryFeedback';
 
 type SentryNS = typeof import('@sentry/browser');
 
-export type AuthTraceOutcome = 'success' | 'error' | 'pending';
+type AuthTraceOutcome = 'success' | 'error' | 'terminal' | 'pending';
 
 const IDX_URL_REGEX = /\/idp\/idx\//;
 const INTROSPECT_URL_REGEX = /\/idp\/idx\/introspect(?:[?#]|$)/;
 // "Back to sign in". Anchored so `/authenticators/poll/cancel` (leaving a push) isn't one.
 const CANCEL_URL_REGEX = /\/idp\/idx\/cancel(?:[?#]|$)/;
 const POLL_URL_REGEX = /\/poll(?:[?#]|$)/;
-const INSTRUMENTED = '__siwAuthTrace';
 
-type InstrumentedClient = HttpRequestClient & { [INSTRUMENTED]?: boolean };
+// The tracer the instrumented `httpRequestClient` reports to. A slot rather than a
+// closure, so a later widget mount on the same auth client takes it over.
+type InstrumentedClient = HttpRequestClient & { authFlowTracer?: AuthFlowTracer };
 
 interface RequestTiming {
   start: number;
@@ -80,19 +90,24 @@ interface FlowState {
   traceId: string;
   rootSpanId: string;
   sampled: boolean;
-  rootEmitted: boolean;
-  complete: boolean;
-  startTs?: number;
+  // first request's start, for auth.flow.total
+  startTs: number;
   // the flow's authenticator, for auth.flow.total: the last step that had one
   factor?: string;
   stepCount: number;
 }
+
+type StepResult = { isFinal: boolean; outcome: AuthTraceOutcome; idxStatus?: string };
 
 export interface AuthFlowTracer {
   /** Record an IDX request that just completed. */
   onRequest: (url: string, timing: { start: number; end: number; httpStatus?: number }) => void;
   /** Record a transaction as it becomes the widget's current one. */
   onTransaction: (transaction: IdxTransaction) => void;
+  /** A request failed without producing a new transaction (the widget's error view). */
+  onError: () => void;
+  /** Stop receiving the auth client's requests (widget unmount). */
+  dispose: () => void;
 }
 
 /**
@@ -125,7 +140,10 @@ export const resolveAuthTraceSentry = (
   return typeof Sentry?.startTransaction === 'function' ? Sentry : undefined;
 };
 
-/** A sample rate in [0, 1]; anything else is 0 (no flows sampled). */
+/**
+ * The one place the sample rate is validated (okta-core and loginpage-render pass
+ * it through): a rate in [0, 1]; anything else is 0, i.e. tracing off.
+ */
 export const getAuthTraceSampleRate = (sampleRate?: unknown): number => {
   const rate = Number(sampleRate);
   return Number.isFinite(rate) && rate >= 0 && rate <= 1 ? rate : 0;
@@ -135,12 +153,6 @@ const randomHex = (bytes: number): string => Array.from(
   window.crypto.getRandomValues(new Uint8Array(bytes)),
   (b) => b.toString(16).padStart(2, '0'),
 ).join('');
-
-// `challenge-authenticator` -> `challenge-factor`, so step names survive the
-// okta-prod `auth*` scrubber.
-const safeLabel = (label?: string): string | undefined => (
-  label?.replace(/authenticator/gi, 'factor')
-);
 
 const toSeconds = (ms: number): number => ms / 1000;
 
@@ -152,59 +164,56 @@ const mergeTiming = (prev: RequestTiming | undefined, next: RequestTiming): Requ
     : next
 );
 
-// Drop undefined values so no empty tags are sent.
-const compact = <T extends Record<string, unknown>>(obj: T): Partial<T> => Object.keys(obj)
-  .reduce((acc, key) => (obj[key] === undefined ? acc : { ...acc, [key]: obj[key] }), {});
-
-type StepResult = { isFinal: boolean; outcome: AuthTraceOutcome };
-
-const getOutcome = (transaction: IdxTransaction): StepResult => {
-  const isFinal = transaction.status === IdxStatus.SUCCESS
-    || transaction.status === IdxStatus.TERMINAL;
-  if (!isFinal) {
-    return { isFinal, outcome: 'pending' };
+// Signed in (`success`), or an end view with an error (`error`) or without one
+// (`terminal`, e.g. "check your email"); anything else is a step mid-flow.
+const getOutcome = (transaction: IdxTransaction, formName?: string): StepResult => {
+  const idxStatus = transaction.status;
+  if (idxStatus === IdxStatus.SUCCESS || formName === IDX_STEP.SUCCESS_REDIRECT) {
+    return { isFinal: true, outcome: 'success', idxStatus };
   }
-  const hasError = transaction.messages?.some((msg) => msg.class === 'ERROR') ?? false;
-  return { isFinal, outcome: hasError ? 'error' : 'success' };
+  if (!isTerminalTransaction(transaction)) {
+    return { isFinal: false, outcome: 'pending', idxStatus };
+  }
+  const hasError = transaction.messages?.some((msg) => msg.class === MessageType.ERROR) ?? false;
+  return { isFinal: true, outcome: hasError ? 'error' : 'terminal', idxStatus };
 };
 
-/**
- * The full tag set sent with each transaction. This is the field allowlist the
- * privacy review covers; adding a tag here adds a field to that list.
- */
+/** The tags sent with each transaction, part of the field list the privacy review covers. */
 export const getTags = (
   meta: StepMeta,
   flow: string | undefined,
   result: StepResult,
-): Record<string, string | boolean> => compact({
+): Record<string, string | boolean> => omitBy({
   factor: meta.factor,
   methodType: meta.methodType,
   step: meta.step,
   flow,
   outcome: result.outcome,
   isFinal: result.isFinal,
-}) as Record<string, string | boolean>;
+}, isUndefined) as Record<string, string | boolean>;
 
 export const createAuthFlowTracer = (
   Sentry: SentryNS,
-  options: { sampleRate: number; flow?: string; random?: () => number },
-): AuthFlowTracer => {
-  const { sampleRate, flow, random = Math.random } = options;
+  options: { sampleRate: number; flow?: string; random?: () => number; now?: () => number },
+): Omit<AuthFlowTracer, 'dispose'> => {
+  const {
+    sampleRate, flow, random = Math.random, now = Date.now,
+  } = options;
   let flowState: FlowState | undefined;
   // Non-poll requests since the last recorded step (a step can take several, e.g.
   // introspect + select-enroll-profile on a signup bootstrap).
   let pending: RequestTiming | undefined;
   let pendingPoll: RequestTiming | undefined;
-  // The step the user is on, i.e. the step the next request is sent from.
+  // The step the user is on, i.e. the step the next request is sent from, and since when.
   let currentStep: StepMeta = {};
+  let currentStepSince = 0;
 
-  const startFlow = (startStep: StepMeta) => {
+  const startFlow = (startStep: StepMeta, startTs: number) => {
     flowState = {
       traceId: randomHex(16),
       rootSpanId: randomHex(8),
       sampled: random() < sampleRate,
-      rootEmitted: false,
-      complete: false,
+      startTs,
       stepCount: 0,
     };
     pending = undefined;
@@ -227,7 +236,7 @@ export const createAuthFlowTracer = (
       sampled: true,
       startTimestamp: toSeconds(timing.start),
       tags,
-      data: compact(data),
+      data: omitBy(data, isUndefined),
     });
     // `sampled: true` alone records a rate of 1; report the real per-flow rate so
     // Sentry's extrapolated counts are right
@@ -239,29 +248,27 @@ export const createAuthFlowTracer = (
     transaction.finish(toSeconds(Math.max(timing.end, timing.start + 1)));
   };
 
-  const emitStep = (
-    timing: RequestTiming,
-    meta: StepMeta,
-    result: StepResult & { idxStatus?: string },
-    isPoll: boolean,
-  ) => {
+  const emitStep = (timing: RequestTiming, meta: StepMeta, result: StepResult, isPoll: boolean) => {
     const state = flowState;
     if (!state) {
       return;
     }
-    const asRoot = !state.rootEmitted;
-    state.rootEmitted = true;
-    state.startTs = state.startTs ?? timing.start;
+    const asRoot = state.stepCount === 0;
     state.factor = meta.factor ?? state.factor;
     state.stepCount += 1;
 
     if (state.sampled) {
+      let op = 'auth.step';
+      if (asRoot) {
+        op = 'auth.flow';
+      } else if (isPoll) {
+        op = 'auth.poll';
+      }
       send(
         state,
-        { name: meta.step ?? 'unknown', op: asRoot ? 'auth.flow' : 'auth.step', asRoot },
+        { name: meta.step ?? 'unknown', op, asRoot },
         timing,
         getTags(meta, flow, result),
-        // HTTP status rides on the transaction itself (setHttpStatus in send)
         { idxStatus: result.idxStatus, pollCount: isPoll ? timing.count : undefined },
       );
       if (result.isFinal) {
@@ -275,7 +282,8 @@ export const createAuthFlowTracer = (
       }
     }
     if (result.isFinal) {
-      state.complete = true;
+      // the next request (if any) starts the next flow
+      flowState = undefined;
     }
   };
 
@@ -290,7 +298,9 @@ export const createAuthFlowTracer = (
   };
 
   const onRequest: AuthFlowTracer['onRequest'] = (url, { start, end, httpStatus }) => {
-    if (!IDX_URL_REGEX.test(url)) {
+    // Sent from an earlier view and resolved after it changed, e.g. a poll in
+    // flight when the user picked another authenticator: not this view's latency.
+    if (!IDX_URL_REGEX.test(url) || start < currentStepSince) {
       return;
     }
     const timing: RequestTiming = {
@@ -309,15 +319,15 @@ export const createAuthFlowTracer = (
       return;
     }
     if (INTROSPECT_URL_REGEX.test(url)) {
-      startFlow({ step: 'introspect' });
-    } else if (!flowState || flowState.complete) {
+      startFlow({ step: 'introspect' }, start);
+    } else if (!flowState) {
       // e.g. a resumed flow that didn't introspect, or a step after a final one
-      startFlow(currentStep);
+      startFlow(currentStep, start);
     }
     pending = mergeTiming(pending, timing);
   };
 
-  const onTransaction: AuthFlowTracer['onTransaction'] = (transaction) => {
+  const onTransaction = (transaction: IdxTransaction) => {
     const isPoll = !pending && Boolean(pendingPoll);
     const timing = pending ?? pendingPoll;
     pending = undefined;
@@ -325,10 +335,18 @@ export const createAuthFlowTracer = (
     const { formName, authenticatorKey, methodType } = getEventContext(transaction);
     // No request since the last step: a client-side re-render, nothing to time.
     if (timing) {
-      const result = { ...getOutcome(transaction), idxStatus: transaction.status };
-      emitStep(timing, currentStep, result, isPoll);
+      emitStep(timing, currentStep, getOutcome(transaction, formName), isPoll);
     }
-    currentStep = { step: safeLabel(formName), factor: authenticatorKey, methodType };
+    currentStep = { step: formName, factor: authenticatorKey, methodType };
+    currentStepSince = now();
+  };
+
+  const onError = () => {
+    if (pending) {
+      const timing = pending;
+      pending = undefined;
+      emitStep(timing, currentStep, { isFinal: false, outcome: 'error' }, false);
+    }
   };
 
   // Tracing must never affect sign-in.
@@ -340,43 +358,59 @@ export const createAuthFlowTracer = (
     }
   };
 
-  return { onRequest: safe(onRequest), onTransaction: safe(onTransaction) };
+  return { onRequest: safe(onRequest), onTransaction: safe(onTransaction), onError: safe(onError) };
 };
 
 /**
- * Time every request the auth client sends. auth-js reads
- * `options.httpRequestClient` per request, so wrapping it covers bootstrap, form
- * submits and polls. Failed requests (4xx/5xx reject) are timed too. Idempotent.
+ * Time every request the auth client sends and report it to `tracer`. auth-js
+ * reads `options.httpRequestClient` per request, so wrapping it covers bootstrap,
+ * form submits and polls. Failed requests (4xx/5xx reject) are timed too. The
+ * client is wrapped once; a later call (another widget mount on the same client)
+ * points the wrapper at its tracer. Returns a function that detaches `tracer`.
  */
 export const instrumentAuthClient = (
   authClient: OktaAuthIdxInterface,
-  tracer: AuthFlowTracer,
-): void => {
+  tracer: Pick<AuthFlowTracer, 'onRequest'>,
+): (() => void
+  ) => {
   const { options } = authClient;
-  const original = options.httpRequestClient as InstrumentedClient | undefined;
-  if (typeof original !== 'function' || original[INSTRUMENTED]) {
-    return;
+  let instrumented = options.httpRequestClient as InstrumentedClient | undefined;
+  if (typeof instrumented !== 'function') {
+    return () => {};
   }
-  const instrumented = ((method, url, requestOptions) => {
-    const start = Date.now();
-    return original(method, url, requestOptions).then(
-      (response) => {
-        tracer.onRequest(url, { start, end: Date.now(), httpStatus: response?.status });
-        return response;
-      },
-      (error) => {
-        tracer.onRequest(url, { start, end: Date.now(), httpStatus: error?.status });
-        throw error;
-      },
-    );
-  }) as InstrumentedClient;
-  instrumented[INSTRUMENTED] = true;
-  options.httpRequestClient = instrumented;
+  if (!('authFlowTracer' in instrumented)) {
+    const original = instrumented;
+    const wrapper: InstrumentedClient = (method, url, requestOptions) => {
+      const start = Date.now();
+      const report = (httpStatus?: number) => {
+        wrapper.authFlowTracer?.onRequest(url, { start, end: Date.now(), httpStatus });
+      };
+      return original(method, url, requestOptions).then(
+        (response) => {
+          report(response?.status);
+          return response;
+        },
+        (error) => {
+          report(error?.status);
+          throw error;
+        },
+      );
+    };
+    options.httpRequestClient = wrapper;
+    instrumented = wrapper;
+  }
+  const client = instrumented;
+  client.authFlowTracer = tracer as AuthFlowTracer;
+  return () => {
+    if (client.authFlowTracer === tracer) {
+      client.authFlowTracer = undefined;
+    }
+  };
 };
 
 /**
  * Set up auth-flow tracing for a widget mount, or return undefined when it can't
- * run (see {@link resolveAuthTraceSentry}).
+ * run (see {@link resolveAuthTraceSentry}) or samples nothing.
  */
 export const setupAuthFlowTracing = (
   authClient: OktaAuthIdxInterface | undefined,
@@ -385,15 +419,13 @@ export const setupAuthFlowTracing = (
 ): AuthFlowTracer | undefined => {
   try {
     const Sentry = resolveAuthTraceSentry(tracing);
-    if (!Sentry || !authClient) {
+    const sampleRate = getAuthTraceSampleRate(tracing?.sampleRate);
+    if (!Sentry || !authClient || sampleRate === 0) {
       return undefined;
     }
-    const tracer = createAuthFlowTracer(Sentry, {
-      sampleRate: getAuthTraceSampleRate(tracing?.sampleRate),
-      flow,
-    });
-    instrumentAuthClient(authClient, tracer);
-    return tracer;
+    const tracer = createAuthFlowTracer(Sentry, { sampleRate, flow });
+    const dispose = instrumentAuthClient(authClient, tracer);
+    return { ...tracer, dispose };
   } catch {
     return undefined;
   }

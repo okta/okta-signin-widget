@@ -490,6 +490,17 @@ export const Widget: FunctionComponent<WidgetProps> = (widgetProps) => {
     }
   }, [authFlowTracer, idxTransaction]);
 
+  // A request that failed without a new transaction (network error, non-IDX 5xx)
+  // ends up here instead; it is sent as an error step.
+  useEffect(() => {
+    if (authFlowTracer && responseError) {
+      authFlowTracer.onError();
+    }
+  }, [authFlowTracer, responseError]);
+
+  // Hand the auth client's requests back on unmount, so a later mount traces.
+  useEffect(() => () => authFlowTracer?.dispose(), [authFlowTracer]);
+
   useEffect(() => {
     if (typeof interactionCodeFlowFormBag === 'undefined') {
       return;
