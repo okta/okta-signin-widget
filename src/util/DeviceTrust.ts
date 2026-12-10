@@ -10,6 +10,7 @@
  * See the License for the specific language governing permissions and limitations under the License.
  */
 
+import BrowserFeatures from './BrowserFeatures';
 import Logger from './Logger';
 
 // Chrome DTC on platforms without header-based Device Trust (Chrome on iOS).
@@ -78,12 +79,29 @@ const getDeviceTrustApi = (): DeviceTrustApi | undefined => {
     : undefined;
 };
 
+// TEMP(OKTA-1322907): Chrome on macOS does not expose chrome.enterprise.deviceTrust, so fabricate an
+// attestation there to exercise the widget <-> backend round trip from a laptop. The value is not signed
+// by Chrome, so Google Verified Access rejects it. Revert before merge.
+const FAKE_MAC_DEVICE_TRUST_API: DeviceTrustApi = {
+  getAttestation: (challenge: string): Promise<string> => {
+    Logger.warn('Using a fabricated Chrome Device Trust attestation (macOS local testing only).');
+    return Promise.resolve(window.btoa(JSON.stringify({
+      fabricated: true,
+      challenge,
+      timestamp: new Date().toISOString(),
+    })));
+  },
+};
+
 // Chromium installs the page API asynchronously after the main frame becomes available.
 // Bound discovery so a missing browser integration still fails promptly.
 const waitForDeviceTrustApi = (): Promise<DeviceTrustApi> => {
   const deviceTrust = getDeviceTrustApi();
   if (deviceTrust) {
     return Promise.resolve(deviceTrust);
+  }
+  if (BrowserFeatures.isMac()) {
+    return Promise.resolve(FAKE_MAC_DEVICE_TRUST_API);
   }
 
   return new Promise((resolve, reject) => {
