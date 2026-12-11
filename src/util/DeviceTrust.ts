@@ -62,6 +62,43 @@ type DeviceTrustWindow = Window & {
   };
 };
 
+// TEMP(OKTA-1322907): always-on debug trace of the Chrome DTC JS flow, printed even in release builds
+// (Logger only prints info in DEBUG builds or with OktaSignInDebug). Each line is prefixed with
+// "[Chrome DTC]" and the time since runChallenge started, and is also kept in
+// window.__oktaChromeDtcTrace so it can be read after the fact, for example from chrome://inspect
+// on iOS. Remove before merge.
+const TRACE_PREFIX = '[Chrome DTC]';
+const TRACE_BUFFER_SIZE = 200;
+let traceStartedAt = 0;
+
+type TraceWindow = Window & {
+  __oktaChromeDtcTrace?: Array<{ at: string; elapsedMs: number; message: string; details?: unknown }>;
+};
+
+const trace = (message: string, details?: unknown): void => {
+  const elapsedMs = traceStartedAt ? Date.now() - traceStartedAt : 0;
+  const line = `${TRACE_PREFIX} +${elapsedMs}ms ${message}`;
+  /* eslint-disable no-console */
+  if (typeof details === 'undefined') {
+    window.console.info(line);
+  } else {
+    window.console.info(line, details);
+  }
+  /* eslint-enable no-console */
+  const traceWindow = window as TraceWindow;
+  const buffer = traceWindow.__oktaChromeDtcTrace || (traceWindow.__oktaChromeDtcTrace = []);
+  buffer.push({ at: new Date().toISOString(), elapsedMs, message, details });
+  if (buffer.length > TRACE_BUFFER_SIZE) {
+    buffer.splice(0, buffer.length - TRACE_BUFFER_SIZE);
+  }
+};
+
+const describeValue = (value: unknown): Record<string, unknown> => ({
+  type: value === null ? 'null' : typeof value,
+  length: typeof value === 'string' ? value.length : undefined,
+  value,
+});
+
 class DeviceTrustClientError extends Error {
   readonly code: string;
 
@@ -86,11 +123,14 @@ const getDeviceTrustApi = (): DeviceTrustApi | undefined => {
 const FAKE_MAC_DEVICE_TRUST_API: DeviceTrustApi = {
   getAttestation: (challenge: string): Promise<string> => {
     Logger.warn('Using a fabricated Chrome Device Trust attestation (macOS local testing only).');
-    return Promise.resolve(window.btoa(JSON.stringify({
+    const attestation = window.btoa(JSON.stringify({
       fabricated: true,
       challenge,
       timestamp: new Date().toISOString(),
-    })));
+    }));
+    trace('FAKE signer (macOS): fabricated an unsigned attestation; Google Verified Access will reject it.',
+      { attestation });
+    return Promise.resolve(attestation);
   },
 };
 
@@ -99,16 +139,26 @@ const FAKE_MAC_DEVICE_TRUST_API: DeviceTrustApi = {
 const waitForDeviceTrustApi = (): Promise<DeviceTrustApi> => {
   const deviceTrust = getDeviceTrustApi();
   if (deviceTrust) {
+    trace('chrome.enterprise.deviceTrust.getAttestation is available now; signer is REAL (Chrome).');
     return Promise.resolve(deviceTrust);
   }
   if (BrowserFeatures.isMac()) {
+    trace('chrome.enterprise.deviceTrust is not available and this is macOS; signer is FAKE (fabricated).');
     return Promise.resolve(FAKE_MAC_DEVICE_TRUST_API);
   }
 
+  trace(`chrome.enterprise.deviceTrust is not available yet; polling every ${API_DISCOVERY_INTERVAL_MS}ms `
+    + `for up to ${API_DISCOVERY_TIMEOUT_MS}ms.`);
+  const discoveryStartedAt = Date.now();
   return new Promise((resolve, reject) => {
     let pollTimer = 0;
     const timeoutTimer = window.setTimeout(() => {
       window.clearTimeout(pollTimer);
+      trace(`TIMEOUT: chrome.enterprise.deviceTrust did not appear within ${API_DISCOVERY_TIMEOUT_MS}ms.`, {
+        chrome: typeof (window as DeviceTrustWindow).chrome,
+        enterprise: typeof (window as DeviceTrustWindow).chrome?.enterprise,
+        deviceTrust: typeof (window as DeviceTrustWindow).chrome?.enterprise?.deviceTrust,
+      });
       reject(new DeviceTrustClientError(
         API_UNAVAILABLE_ERROR_CODE,
         'Timed out waiting for the Chrome Device Trust API.',
@@ -119,6 +169,8 @@ const waitForDeviceTrustApi = (): Promise<DeviceTrustApi> => {
       const availableApi = getDeviceTrustApi();
       if (availableApi) {
         window.clearTimeout(timeoutTimer);
+        trace(`chrome.enterprise.deviceTrust appeared after ${Date.now() - discoveryStartedAt}ms; `
+          + 'signer is REAL (Chrome).');
         resolve(availableApi);
         return;
       }
@@ -136,6 +188,7 @@ const withAttestationTimeout = (attestation: Promise<unknown>): Promise<unknown>
   let timeoutTimer = 0;
   const timeout = new Promise<never>((_, reject) => {
     timeoutTimer = window.setTimeout(() => {
+      trace(`TIMEOUT: getAttestation did not settle within ${ATTESTATION_TIMEOUT_MS}ms.`);
       reject(new DeviceTrustClientError(
         ATTESTATION_TIMEOUT_ERROR_CODE,
         'The Chrome Device Trust API did not return a challenge response in time.',
@@ -186,6 +239,7 @@ const toAttestationString = (result: unknown): string => {
       );
     }
     Logger.warn('The Chrome Device Trust API returned an object instead of a string.');
+    trace('getAttestation returned an object; serialized it to JSON.', { serializedResult });
     return serializedResult;
   }
 
@@ -220,12 +274,15 @@ export const toChallengeResponseHeader = (attestation: string): string => {
 // The backend sends the challenge object as a JSON-encoded string, so response.json() yields a string that
 // has to be parsed again. An object is accepted as well, in case the backend starts sending one.
 const parseChallengeBody = (json: unknown): Partial<DeviceTrustChallenge> | null => {
+  trace(`challenge body from response.json() is a ${typeof json}`
+    + `${typeof json === 'string' ? ', parsing it again as JSON' : ''}.`, describeValue(json));
   if (typeof json !== 'string') {
     return json as Partial<DeviceTrustChallenge> | null;
   }
   try {
     return JSON.parse(json) as Partial<DeviceTrustChallenge> | null;
   } catch (e) {
+    trace('challenge body string is not valid JSON.', e);
     throw new DeviceTrustClientError(
       CHALLENGE_UNAVAILABLE_ERROR_CODE,
       'The Device Trust challenge response was not valid JSON.',
@@ -234,12 +291,20 @@ const parseChallengeBody = (json: unknown): Partial<DeviceTrustChallenge> | null
 };
 
 // Only reached on Chrome for iOS, which supports fetch.
-// eslint-disable-next-line compat/compat
-const fetchChallenge = (challengeUrl: string): Promise<DeviceTrustChallenge> => fetch(challengeUrl, {
-  method: 'GET',
-  headers: { Accept: 'application/json' },
-})
+const fetchChallenge = (challengeUrl: string): Promise<DeviceTrustChallenge> => {
+  trace(`GET challenge: ${challengeUrl}`);
+  // eslint-disable-next-line compat/compat
+  return fetch(challengeUrl, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+  })
   .then((response) => {
+    trace(`challenge response: status ${response.status}`, {
+      ok: response.ok,
+      contentType: response.headers?.get?.('content-type'),
+      redirected: response.redirected,
+      url: response.url,
+    });
     if (!response.ok) {
       throw new DeviceTrustClientError(
         CHALLENGE_UNAVAILABLE_ERROR_CODE,
@@ -252,6 +317,13 @@ const fetchChallenge = (challengeUrl: string): Promise<DeviceTrustChallenge> => 
     const body = parseChallengeBody(json);
     const challenge = body?.challenge;
     const challengeResponseUrl = body?.challengeResponseUrl;
+    trace('parsed challenge', {
+      challenge: describeValue(challenge),
+      challengeResponseUrl,
+      otherKeys: body && typeof body === 'object'
+        ? Object.keys(body).filter((key) => key !== 'challenge' && key !== 'challengeResponseUrl')
+        : undefined,
+    });
     if (typeof challengeResponseUrl !== 'string' || challengeResponseUrl === '') {
       throw new DeviceTrustClientError(
         CHALLENGE_UNAVAILABLE_ERROR_CODE,
@@ -264,6 +336,7 @@ const fetchChallenge = (challengeUrl: string): Promise<DeviceTrustChallenge> => 
     }
     return { challenge, challengeResponseUrl };
   });
+};
 
 // Send the signed response, or report a failed attempt when there is none. Like a desktop browser that
 // sends no response header, a request without the header makes the backend clear the device transaction,
@@ -272,10 +345,21 @@ const sendChallengeResponse = (challengeResponseUrl: string, challengeResponseHe
   const headers: Record<string, string> = {};
   if (challengeResponseHeader) {
     headers[CHALLENGE_RESPONSE_HEADER_NAME] = challengeResponseHeader;
+    trace(`GET challenge response WITH header ${CHALLENGE_RESPONSE_HEADER_NAME}: ${challengeResponseUrl}`,
+      { header: describeValue(challengeResponseHeader) });
+  } else {
+    trace(`GET challenge response WITHOUT header (failed attempt; backend clears the device transaction): `
+      + challengeResponseUrl);
   }
   // eslint-disable-next-line compat/compat
   return fetch(challengeResponseUrl, { method: 'GET', headers })
-    .then(() => undefined);
+    .then((response) => {
+      trace(`challenge-response response: status ${response?.status}`, {
+        ok: response?.ok,
+        redirected: response?.redirected,
+        url: response?.url,
+      });
+    });
 };
 
 const getErrorCode = (error: unknown): string | undefined => {
@@ -288,6 +372,7 @@ const getErrorCode = (error: unknown): string | undefined => {
 };
 
 const logFailure = (step: string, error: unknown): void => {
+  trace(`FAILED at ${step}${getErrorCode(error) ? ` (${getErrorCode(error)})` : ''}`, error);
   Logger.error(`Chrome Device Trust ${step} failed${getErrorCode(error) ? ` (${getErrorCode(error)})` : ''}.`, error);
 };
 
@@ -305,15 +390,37 @@ const DeviceTrust: DeviceTrustClient = {
     }
 
     return waitForDeviceTrustApi()
-      .then((deviceTrust) => withAttestationTimeout(
-        Promise.resolve(deviceTrust.getAttestation(challenge)),
-      ))
+      .then((deviceTrust) => {
+        const signer = deviceTrust === FAKE_MAC_DEVICE_TRUST_API ? 'FAKE (macOS fabricated)' : 'REAL (Chrome)';
+        trace(`calling getAttestation, signer ${signer}, timeout ${ATTESTATION_TIMEOUT_MS}ms`,
+          { challenge });
+        const attestationStartedAt = Date.now();
+        return withAttestationTimeout(Promise.resolve(deviceTrust.getAttestation(challenge)))
+          .then((result) => {
+            trace(`getAttestation resolved after ${Date.now() - attestationStartedAt}ms, signer ${signer}`,
+              describeValue(result));
+            return result;
+          }, (error) => {
+            trace(`getAttestation rejected after ${Date.now() - attestationStartedAt}ms, signer ${signer}`, error);
+            throw error;
+          });
+      })
       .then(toAttestationString);
   },
 
   // Runs the whole challenge flow. Never rejects: Chrome DTC is best effort, as on desktop, so a failure
   // must not block sign-in. The caller keeps the device-challenge-poll running regardless of the outcome.
-  runChallenge: (challengeUrl: string): Promise<void> => fetchChallenge(challengeUrl)
+  runChallenge: (challengeUrl: string): Promise<void> => {
+    traceStartedAt = Date.now();
+    const traceWindow = window as DeviceTrustWindow;
+    trace('runChallenge started', {
+      challengeUrl,
+      userAgent: window.navigator.userAgent,
+      isMac: BrowserFeatures.isMac(),
+      isTopLevelFrame: DeviceTrust.isTopLevelFrame(),
+      deviceTrustApiPresent: typeof traceWindow.chrome?.enterprise?.deviceTrust?.getAttestation === 'function',
+    });
+    return fetchChallenge(challengeUrl)
     .then(({ challenge, challengeResponseUrl }) => {
       if (!challenge) {
         logFailure('challenge request', new DeviceTrustClientError(
@@ -324,16 +431,27 @@ const DeviceTrust: DeviceTrustClient = {
       }
       return DeviceTrust.getAttestation(challenge)
         .then(
-          (attestation) => sendChallengeResponse(challengeResponseUrl, toChallengeResponseHeader(attestation)),
+          (attestation) => {
+            const header = toChallengeResponseHeader(attestation);
+            trace(header === attestation
+              ? 'attestation already has the {"challengeResponse": ...} envelope; sending it unchanged.'
+              : 'wrapped the bare attestation as {"challengeResponse": "<attestation>"}.');
+            return sendChallengeResponse(challengeResponseUrl, header);
+          },
           (error) => {
             logFailure('attestation', error);
             return sendChallengeResponse(challengeResponseUrl);
           },
         );
     })
+    .then(() => {
+      trace('runChallenge finished; device-challenge-poll continues.');
+    })
     .catch((error) => {
       logFailure('challenge', error);
-    }),
+      trace('runChallenge finished with an error; device-challenge-poll continues.');
+    });
+  },
 };
 
 export default DeviceTrust;
