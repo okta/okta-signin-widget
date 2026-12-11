@@ -124,6 +124,13 @@ function handlePermissionState(view, currPermissionState, deviceChallenge) {
   }
 }
 
+// Chrome on iOS has no header-based Device Trust: it exposes a page API instead, so the widget
+// fetches the challenge and submits the signed response itself.
+function isChromeDTCJSPlatform() {
+  // TEMP(OKTA-1322907): isMac() included for local laptop testing only; revert before merge.
+  return BrowserFeatures.isIOS() || BrowserFeatures.isMac();
+}
+
 export function doChallenge(view, fromView) {
   const deviceChallenge = view.getDeviceChallengePayload();
   const { chromeLocalNetworkAccessDetails } = deviceChallenge || {};
@@ -261,7 +268,11 @@ export function doChallenge(view, fromView) {
             <div class="spinner"></div>
           `
     }));
-    view.doChromeDTC(deviceChallenge);
+    if (isChromeDTCJSPlatform()) {
+      view.doChromeDTCJS(deviceChallenge);
+    } else {
+      view.doChromeDTC(deviceChallenge);
+    }
     break;
   }
 }
