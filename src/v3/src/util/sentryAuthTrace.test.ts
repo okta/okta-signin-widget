@@ -330,22 +330,51 @@ describe('sentryAuthTrace', () => {
       expect(answer.finishedAt! - answer.context.startTimestamp).toBeCloseTo(0.2);
     });
 
-    it('sends a failed request without a new view as an error step', () => {
+    it('ends the flow on a failed request without a new view, as a final error step', () => {
       request('/introspect');
       tracer.onTransaction(makeTransaction({ name: 'identify' }));
       now += 1000;
       request('/idx/identify', 300, 503);
       tracer.onError();
-      now += 30000; // the user retries later
-      request('/idx/identify', 200);
-      tracer.onTransaction(makeTransaction({ name: 'challenge-authenticator', authenticatorKey: 'okta_password' }));
 
-      expect(ops()).toEqual(['auth.flow', 'auth.step', 'auth.step']);
-      const [, failed, retry] = fake.transactions;
-      expect(failed.context.tags).toMatchObject({ step: 'identify', outcome: 'error', isFinal: false });
+      expect(ops()).toEqual(['auth.flow', 'auth.step', 'auth.flow.total']);
+      const [root, failed, total] = fake.transactions;
+      expect(failed.context.tags).toMatchObject({ step: 'identify', outcome: 'error', isFinal: true });
       expect(failed.httpStatus).toBe(503);
-      // the retry is timed on its own, not from the failed attempt
-      expect(retry.finishedAt! - retry.context.startTimestamp).toBeCloseTo(0.2);
+      expect(total.context.tags).toMatchObject({ outcome: 'error', isFinal: true });
+      expect(total.context.data).toEqual({ stepCount: 2 });
+
+      // a later remount's bootstrap is a new flow
+      request('/introspect');
+      tracer.onTransaction(makeTransaction({ name: 'identify' }));
+      expect(fake.transactions[3].context.op).toBe('auth.flow');
+      expect(fake.transactions[3].context.traceId).not.toBe(root.context.traceId);
+    });
+
+    it('ignores a poll that resolves behind the error view', () => {
+      request('/introspect');
+      tracer.onTransaction(makeTransaction({ name: 'challenge-authenticator', authenticatorKey: 'okta_verify' }));
+      request('/challenge/answer', 100, 503);
+      tracer.onError();
+      request('/challenge/poll');
+      tracer.onTransaction(makeTransaction({ status: IdxStatus.SUCCESS }));
+
+      expect(ops()).toEqual(['auth.flow', 'auth.step', 'auth.flow.total']);
+    });
+
+    it('keeps a view\'s first request sent before the widget records the view (e.g. AutoSubmit)', () => {
+      request('/introspect');
+      // the view renders and a child's effect sends its request, then the clock
+      // ticks before the widget's effect records the view
+      const autoSubmitStart = now;
+      now += 5;
+      tracer.onTransaction(makeTransaction({ name: 'redirect-idp' }));
+      now += 100;
+      tracer.onRequest(`${BASE}/idx/redirect`, { start: autoSubmitStart, end: now, httpStatus: 200 });
+      tracer.onTransaction(makeTransaction({ status: IdxStatus.SUCCESS }));
+
+      expect(ops()).toEqual(['auth.flow', 'auth.step', 'auth.flow.total']);
+      expect(fake.transactions[1].context.name).toBe('redirect-idp');
     });
 
     it('marks a non-error end view (e.g. "check your email") as outcome terminal', () => {

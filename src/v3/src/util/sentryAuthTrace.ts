@@ -21,8 +21,8 @@
  * - One Sentry transaction per step, sent as soon as the step's request completes:
  *   the flow's first step is the trace root (`op: auth.flow`), later steps are its
  *   children (`op: auth.step`). Abandoned flows still report the steps they reached.
- *   A request that fails without a new view (network error, non-IDX 5xx) is sent
- *   as its own step with `outcome: error`.
+ *   A request that fails without a new view (network error, non-IDX 5xx) ends the
+ *   flow as a final step with `outcome: error`: the widget's error view has no way on.
  * - Polls sent from one view become one `auth.poll` span with `pollCount`, e.g. the
  *   wait for an Okta Verify push. Requests still in flight when the view changes
  *   are dropped, since they no longer belong to the view on screen.
@@ -338,14 +338,18 @@ export const createAuthFlowTracer = (
       emitStep(timing, currentStep, getOutcome(transaction, formName), isPoll);
     }
     currentStep = { step: formName, factor: authenticatorKey, methodType };
-    currentStepSince = now();
+    // From the response that produced this view, not from when the widget's effect
+    // runs: a child's effect (e.g. AutoSubmit) can send the view's first request first.
+    currentStepSince = timing?.end ?? now();
   };
 
+  // The widget's error view is a dead end (only a reload or remount goes on), so
+  // the failed request is the flow's final step, like an error terminal.
   const onError = () => {
     if (pending) {
       const timing = pending;
       pending = undefined;
-      emitStep(timing, currentStep, { isFinal: false, outcome: 'error' }, false);
+      emitStep(timing, currentStep, { isFinal: true, outcome: 'error' }, false);
     }
   };
 
