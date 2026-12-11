@@ -18,7 +18,8 @@ import Logger from './Logger';
 // On desktop, Chrome itself adds the x-device-trust header to the challenge request, reads the challenge
 // from the 302 response and adds the signed response to the redirected request. Chrome on iOS does none of
 // this. Instead it exposes chrome.enterprise.deviceTrust.getAttestation() to allowlisted pages, so the widget:
-//   1. GETs the challenge URL from IDX, which returns {challenge, challengeResponseUrl} as JSON,
+//   1. GETs the challenge URL from IDX, which returns {challenge, challengeResponseUrl} as a JSON-encoded
+//      string (the backend serializes the object to a string, which is then sent as a JSON string),
 //   2. asks Chrome to sign the challenge (the signed response also carries the device signals),
 //   3. GETs challengeResponseUrl with the signed response in the same header desktop Chrome uses.
 // The backend verifies the response with Google Verified Access and stores the signals on the device
@@ -216,6 +217,22 @@ export const toChallengeResponseHeader = (attestation: string): string => {
   return JSON.stringify({ challengeResponse: attestation });
 };
 
+// The backend sends the challenge object as a JSON-encoded string, so response.json() yields a string that
+// has to be parsed again. An object is accepted as well, in case the backend starts sending one.
+const parseChallengeBody = (json: unknown): Partial<DeviceTrustChallenge> | null => {
+  if (typeof json !== 'string') {
+    return json as Partial<DeviceTrustChallenge> | null;
+  }
+  try {
+    return JSON.parse(json) as Partial<DeviceTrustChallenge> | null;
+  } catch (e) {
+    throw new DeviceTrustClientError(
+      CHALLENGE_UNAVAILABLE_ERROR_CODE,
+      'The Device Trust challenge response was not valid JSON.',
+    );
+  }
+};
+
 // Only reached on Chrome for iOS, which supports fetch.
 // eslint-disable-next-line compat/compat
 const fetchChallenge = (challengeUrl: string): Promise<DeviceTrustChallenge> => fetch(challengeUrl, {
@@ -231,7 +248,8 @@ const fetchChallenge = (challengeUrl: string): Promise<DeviceTrustChallenge> => 
     }
     return response.json();
   })
-  .then((body: Partial<DeviceTrustChallenge> | null) => {
+  .then((json: unknown) => {
+    const body = parseChallengeBody(json);
     const challenge = body?.challenge;
     const challengeResponseUrl = body?.challengeResponseUrl;
     if (typeof challengeResponseUrl !== 'string' || challengeResponseUrl === '') {
