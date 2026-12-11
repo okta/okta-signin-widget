@@ -270,6 +270,35 @@ describe('util/DeviceTrust', () => {
       expect(Logger.error).not.toHaveBeenCalled();
     });
 
+    it('parses a challenge body sent as a JSON-encoded string, as the backend sends it', async () => {
+      const getAttestation = jest.fn().mockResolvedValue('c2lnbmVk');
+      testWindow.chrome = { enterprise: { deviceTrust: { getAttestation } } };
+      fetchMock
+        .mockResolvedValueOnce(jsonResponse(200, JSON.stringify({ challengeResponseUrl, challenge: 'Y2hhbGxlbmdl' })))
+        .mockResolvedValueOnce(jsonResponse(200));
+
+      await expect(DeviceTrust.runChallenge(challengeUrl)).resolves.toBeUndefined();
+
+      expect(getAttestation).toHaveBeenCalledWith('Y2hhbGxlbmdl');
+      expect(fetchMock).toHaveBeenNthCalledWith(2, challengeResponseUrl, {
+        method: 'GET',
+        headers: { 'x-verified-access-challenge-response': '{"challengeResponse":"c2lnbmVk"}' },
+      });
+      expect(Logger.error).not.toHaveBeenCalled();
+    });
+
+    it('stops without attesting when the challenge body is a string that is not JSON', async () => {
+      const getAttestation = jest.fn();
+      testWindow.chrome = { enterprise: { deviceTrust: { getAttestation } } };
+      fetchMock.mockResolvedValueOnce(jsonResponse(200, 'not json'));
+
+      await expect(DeviceTrust.runChallenge(challengeUrl)).resolves.toBeUndefined();
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(getAttestation).not.toHaveBeenCalled();
+      expect(Logger.error).toHaveBeenCalled();
+    });
+
     it('reports a failed attestation by calling challenge-response without the header', async () => {
       const getAttestation = jest.fn().mockRejectedValue(Object.assign(new Error('refused'), { code: 'URL_NOT_ALLOWED' }));
       testWindow.chrome = { enterprise: { deviceTrust: { getAttestation } } };
