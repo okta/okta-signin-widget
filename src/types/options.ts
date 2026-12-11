@@ -124,6 +124,13 @@ export interface WidgetOptions
   feedback?: {
     enabled?: boolean;
   };
+  // Auth-flow latency tracing -> Okta (Gen3 only). Okta-hosted sign-in page
+  // only, like `feedback`: has no effect without Okta's Sentry wrapper.
+  tracing?: {
+    enabled?: boolean;
+    // fraction of sign-in flows traced (0..1), default 0
+    sampleRate?: number;
+  };
 
   /**
    * @deprecated since version 7.0

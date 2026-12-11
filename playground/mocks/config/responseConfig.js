@@ -1403,4 +1403,8 @@ module.exports = {
   // mocks: Test.FeedbackDemo.activeStepMock,
   // mocks: Test.FeedbackDemo.infoTerminalMock,
   // mocks: Test.FeedbackDemo.crashMock,
+  // Auth-flow tracing -> Sentry demo (gen3). Set tracing.enabled + sampleRate: 1
+  // (and sentryWrapper.dsn) in .widgetrc.js. See test-configs/AuthFlowTracingDemo.js.
+  // mocks: Test.AuthFlowTracingDemo.passwordSuccessMock,
+  // mocks: Test.AuthFlowTracingDemo.oktaVerifyPushMfaMock,
 };
