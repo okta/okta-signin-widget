@@ -29,13 +29,13 @@ import { getBaseUrl } from '../../util';
  */
 const DeviceTrustChallenge: UISchemaElementComponent<{
   uischema: DeviceTrustChallengeElement
-}> = ({ uischema: { options: { href } } }) => {
+}> = ({ uischema: { options: { href, macOSJsAttestationEnabled } } }) => {
   const { widgetProps } = useWidgetContext();
   const deviceChallengeUrl = new URL(href, getBaseUrl(widgetProps)).toString();
 
   useEffect(() => {
-    DeviceTrust.runChallenge(deviceChallengeUrl);
-  }, [deviceChallengeUrl]);
+    DeviceTrust.runChallenge(deviceChallengeUrl, { macOSJsAttestationEnabled });
+  }, [deviceChallengeUrl, macOSJsAttestationEnabled]);
 
   return null;
 };

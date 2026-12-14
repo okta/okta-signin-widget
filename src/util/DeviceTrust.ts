@@ -47,11 +47,18 @@ interface DeviceTrustChallenge {
   challengeResponseUrl: string;
 }
 
+// The CHROME_DTC device challenge from IDX; only the fields the widget reads here.
+export interface ChromeDtcDeviceChallenge {
+  href?: string;
+  // TEMP(OKTA-1322907): set by okta-core while KS team.deviceassurance.kill.switch.chromeDtcJsAttestationOnMacOS.enabled is on.
+  macOSJsAttestationEnabled?: boolean;
+}
+
 interface DeviceTrustClient {
-  isJsAttestationPlatform(): boolean;
+  isJsAttestationPlatform(deviceChallenge?: ChromeDtcDeviceChallenge): boolean;
   isTopLevelFrame(): boolean;
-  getAttestation(challenge: string): Promise<string>;
-  runChallenge(challengeUrl: string): Promise<void>;
+  getAttestation(challenge: string, deviceChallenge?: ChromeDtcDeviceChallenge): Promise<string>;
+  runChallenge(challengeUrl: string, deviceChallenge?: ChromeDtcDeviceChallenge): Promise<void>;
 }
 
 interface DeviceTrustApi {
@@ -128,7 +135,10 @@ const getDeviceTrustApi = (): DeviceTrustApi | undefined => {
 // this returns true, the widget runs the JS attestation flow and, if Chrome has no Device Trust API,
 // fabricates an unsigned attestation that Google Verified Access rejects. Add or remove platforms here
 // only; return false (or delete this and FAKE_DEVICE_TRUST_API) before merge.
-export const usesFakeSigner = (): boolean => BrowserFeatures.isMac();
+// macOS is gated by the okta-core kill switch team.deviceassurance.kill.switch.chromeDtcJsAttestationOnMacOS.enabled,
+// which reaches the widget as deviceChallenge.macOSJsAttestationEnabled, so it can be turned on and off live.
+export const usesFakeSigner = (deviceChallenge?: ChromeDtcDeviceChallenge): boolean =>
+  BrowserFeatures.isMac() && deviceChallenge?.macOSJsAttestationEnabled === true;
 
 const FAKE_DEVICE_TRUST_API: DeviceTrustApi = {
   getAttestation: (challenge: string): Promise<string> => {
@@ -146,13 +156,13 @@ const FAKE_DEVICE_TRUST_API: DeviceTrustApi = {
 
 // Chromium installs the page API asynchronously after the main frame becomes available.
 // Bound discovery so a missing browser integration still fails promptly.
-const waitForDeviceTrustApi = (): Promise<DeviceTrustApi> => {
+const waitForDeviceTrustApi = (deviceChallenge?: ChromeDtcDeviceChallenge): Promise<DeviceTrustApi> => {
   const deviceTrust = getDeviceTrustApi();
   if (deviceTrust) {
     trace('chrome.enterprise.deviceTrust.getAttestation is available now; signer is REAL (Chrome).');
     return Promise.resolve(deviceTrust);
   }
-  if (usesFakeSigner()) {
+  if (usesFakeSigner(deviceChallenge)) {
     trace('chrome.enterprise.deviceTrust is not available and usesFakeSigner() is true; signer is FAKE (fabricated).');
     return Promise.resolve(FAKE_DEVICE_TRUST_API);
   }
@@ -399,13 +409,14 @@ const DeviceTrust: DeviceTrustClient = {
   // Chrome on iOS has no header-based Device Trust: it exposes a page API instead, so the widget
   // fetches the challenge and submits the signed response itself. v2 and Gen3 both branch on this.
   // Platforms on the fake signer (see usesFakeSigner) also need the JS flow.
-  isJsAttestationPlatform: (): boolean => BrowserFeatures.isIOS() || usesFakeSigner(),
+  isJsAttestationPlatform: (deviceChallenge?: ChromeDtcDeviceChallenge): boolean =>
+    BrowserFeatures.isIOS() || usesFakeSigner(deviceChallenge),
 
   // Chromium intentionally exposes Device Trust only to the main frame. Check this separately so
   // iframe deployments are logged as such instead of as a transient API availability failure.
   isTopLevelFrame: (): boolean => window.self === window.top,
 
-  getAttestation: (challenge: string): Promise<string> => {
+  getAttestation: (challenge: string, deviceChallenge?: ChromeDtcDeviceChallenge): Promise<string> => {
     if (!DeviceTrust.isTopLevelFrame()) {
       return Promise.reject(new DeviceTrustClientError(
         UNSUPPORTED_FRAME_ERROR_CODE,
@@ -413,7 +424,7 @@ const DeviceTrust: DeviceTrustClient = {
       ));
     }
 
-    return waitForDeviceTrustApi()
+    return waitForDeviceTrustApi(deviceChallenge)
       .then((deviceTrust) => {
         const signer = deviceTrust === FAKE_DEVICE_TRUST_API ? 'FAKE (fabricated)' : 'REAL (Chrome)';
         trace(`calling getAttestation, signer ${signer}, timeout ${ATTESTATION_TIMEOUT_MS}ms`,
@@ -434,14 +445,15 @@ const DeviceTrust: DeviceTrustClient = {
 
   // Runs the whole challenge flow. Never rejects: Chrome DTC is best effort, as on desktop, so a failure
   // must not block sign-in. The caller keeps the device-challenge-poll running regardless of the outcome.
-  runChallenge: (challengeUrl: string): Promise<void> => {
+  runChallenge: (challengeUrl: string, deviceChallenge?: ChromeDtcDeviceChallenge): Promise<void> => {
     traceStartedAt = Date.now();
     const traceWindow = window as DeviceTrustWindow;
     trace('runChallenge started', {
       challengeUrl,
       userAgent: window.navigator.userAgent,
-      usesFakeSigner: usesFakeSigner(),
-      isJsAttestationPlatform: DeviceTrust.isJsAttestationPlatform(),
+      macOSJsAttestationEnabled: deviceChallenge?.macOSJsAttestationEnabled,
+      usesFakeSigner: usesFakeSigner(deviceChallenge),
+      isJsAttestationPlatform: DeviceTrust.isJsAttestationPlatform(deviceChallenge),
       isTopLevelFrame: DeviceTrust.isTopLevelFrame(),
       deviceTrustApiPresent: typeof traceWindow.chrome?.enterprise?.deviceTrust?.getAttestation === 'function',
     });
@@ -454,7 +466,7 @@ const DeviceTrust: DeviceTrustClient = {
         ));
         return sendChallengeResponse(challengeResponseUrl);
       }
-      return DeviceTrust.getAttestation(challenge)
+      return DeviceTrust.getAttestation(challenge, deviceChallenge)
         .then(
           (attestation) => {
             const header = toChallengeResponseHeader(attestation);
