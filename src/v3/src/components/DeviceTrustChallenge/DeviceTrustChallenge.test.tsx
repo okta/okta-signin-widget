@@ -21,7 +21,9 @@ const mockRunChallenge = jest.fn();
 jest.mock('../../../../util/DeviceTrust', () => ({
   __esModule: true,
   default: {
-    runChallenge: (challengeUrl: string) => mockRunChallenge(challengeUrl),
+    runChallenge: (challengeUrl: string, deviceChallenge?: unknown) => (
+      mockRunChallenge(challengeUrl, deviceChallenge)
+    ),
   },
 }));
 jest.mock('../../contexts', () => ({
@@ -47,7 +49,8 @@ describe('DeviceTrustChallenge', () => {
     const { container } = render(<DeviceTrustChallenge uischema={uischema} />);
 
     expect(mockRunChallenge).toHaveBeenCalledTimes(1);
-    expect(mockRunChallenge).toHaveBeenCalledWith(challengeUrl);
+    expect(mockRunChallenge)
+      .toHaveBeenCalledWith(challengeUrl, { macOSJsAttestationEnabled: undefined });
     expect(container.innerHTML).toBe('');
   });
 
@@ -59,7 +62,8 @@ describe('DeviceTrustChallenge', () => {
 
     render(<DeviceTrustChallenge uischema={uischema} />);
 
-    expect(mockRunChallenge).toHaveBeenCalledWith(challengeUrl);
+    expect(mockRunChallenge)
+      .toHaveBeenCalledWith(challengeUrl, { macOSJsAttestationEnabled: undefined });
   });
 
   it('does not restart the challenge when re-rendered with the same URL', () => {

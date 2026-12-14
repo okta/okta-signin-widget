@@ -262,7 +262,7 @@ export function doChallenge(view, fromView) {
             <div class="spinner"></div>
           `
     }));
-    if (DeviceTrust.isJsAttestationPlatform()) {
+    if (DeviceTrust.isJsAttestationPlatform(deviceChallenge)) {
       view.doChromeDTCJS(deviceChallenge);
     } else {
       view.doChromeDTC(deviceChallenge);

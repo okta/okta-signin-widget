@@ -35,12 +35,14 @@ describe('v2/internals/BaseOktaVerifyChallengeView', function() {
   it('runs the Device Trust challenge for the IDX challenge URL and leaves polling running', async function() {
     spyOn(DeviceTrust, 'runChallenge').and.returnValue(Promise.resolve());
 
-    await BaseOktaVerifyChallengeView.prototype.doChromeDTCJS.call(
-      view, { challengeMethod: 'CHROME_DTC', href: 'https://acme.okta.com/idp/device/dic123/challenge?transactionHandle=dit456' }
-    );
+    const deviceChallenge = {
+      challengeMethod: 'CHROME_DTC',
+      href: 'https://acme.okta.com/idp/device/dic123/challenge?transactionHandle=dit456',
+    };
+    await BaseOktaVerifyChallengeView.prototype.doChromeDTCJS.call(view, deviceChallenge);
 
     expect(DeviceTrust.runChallenge)
-      .toHaveBeenCalledWith('https://acme.okta.com/idp/device/dic123/challenge?transactionHandle=dit456');
+      .toHaveBeenCalledWith('https://acme.okta.com/idp/device/dic123/challenge?transactionHandle=dit456', deviceChallenge);
     // The poll picks up the signals: the view never submits, stops polling or reports an error itself.
     expect(view.stopPolling).not.toHaveBeenCalled();
     expect(view.trigger).not.toHaveBeenCalled();

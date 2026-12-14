@@ -140,6 +140,7 @@ export const transformOktaVerifyDeviceChallengePoll: IdxStepTransformer = ({
     type: 'DeviceTrustChallenge',
     options: {
       href,
+      macOSJsAttestationEnabled: deviceChallengePayload.macOSJsAttestationEnabled,
     },
   };
 
@@ -251,7 +252,7 @@ export const transformOktaVerifyDeviceChallengePoll: IdxStepTransformer = ({
   if (challengeMethod === CHALLENGE_METHOD.CHROME_DTC) {
     // Chrome on iOS has no header-based Device Trust, so the widget runs the challenge through
     // Chrome's page API instead of the hidden iframe.
-    const useChromeDtcPageApi = DeviceTrust.isJsAttestationPlatform();
+    const useChromeDtcPageApi = DeviceTrust.isJsAttestationPlatform(deviceChallengePayload);
     uischema.elements.push(useChromeDtcPageApi ? deviceTrustChallenge : chromeDtcContainer);
   }
 

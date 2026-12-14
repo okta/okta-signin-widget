@@ -239,21 +239,28 @@ describe('util/DeviceTrust', () => {
       expect(DeviceTrust.isJsAttestationPlatform()).toBe(false);
     });
 
-    it('is true on a fake-signer platform', () => {
+    it('is true on macOS when okta-core enables macOS JS attestation', () => {
       spyOn(BrowserFeatures, 'isIOS').and.returnValue(false);
       spyOn(BrowserFeatures, 'isMac').and.returnValue(true);
-      expect(DeviceTrust.isJsAttestationPlatform()).toBe(true);
+      expect(DeviceTrust.isJsAttestationPlatform({ macOSJsAttestationEnabled: true })).toBe(true);
+    });
+
+    it('is false on macOS when okta-core does not enable macOS JS attestation', () => {
+      spyOn(BrowserFeatures, 'isIOS').and.returnValue(false);
+      spyOn(BrowserFeatures, 'isMac').and.returnValue(true);
+      expect(DeviceTrust.isJsAttestationPlatform()).toBe(false);
+      expect(DeviceTrust.isJsAttestationPlatform({ macOSJsAttestationEnabled: false })).toBe(false);
     });
   });
 
   // TEMP(OKTA-1322907): remove with usesFakeSigner.
   describe('fake signer', () => {
-    it('fabricates an attestation when usesFakeSigner() is true and Chrome has no Device Trust API', async () => {
+    it('fabricates an attestation on macOS with the kill switch on and no Chrome Device Trust API', async () => {
       spyOn(BrowserFeatures, 'isMac').and.returnValue(true);
       spyOn(Logger, 'warn');
       delete testWindow.chrome;
 
-      const attestation = await DeviceTrust.getAttestation('challenge_request');
+      const attestation = await DeviceTrust.getAttestation('challenge_request', { macOSJsAttestationEnabled: true });
 
       expect(JSON.parse(window.atob(attestation))).toEqual(expect.objectContaining({
         fabricated: true,
@@ -261,12 +268,13 @@ describe('util/DeviceTrust', () => {
       }));
     });
 
-    it('uses the real Chrome API even when usesFakeSigner() is true', async () => {
+    it('uses the real Chrome API even when the fake signer is enabled', async () => {
       spyOn(BrowserFeatures, 'isMac').and.returnValue(true);
       const getAttestation = jest.fn().mockResolvedValue('real_response');
       testWindow.chrome = { enterprise: { deviceTrust: { getAttestation } } };
 
-      await expect(DeviceTrust.getAttestation('challenge_request')).resolves.toBe('real_response');
+      await expect(DeviceTrust.getAttestation('challenge_request', { macOSJsAttestationEnabled: true }))
+        .resolves.toBe('real_response');
     });
   });
 
