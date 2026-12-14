@@ -12,7 +12,7 @@
 
 import { NextStep } from '@okta/okta-auth-js';
 
-import BrowserFeatures from '../../../../../util/BrowserFeatures';
+import DeviceTrust from '../../../../../util/DeviceTrust';
 import { CHALLENGE_METHOD, IDX_STEP } from '../../../constants';
 import {
   ActionPendingElement,
@@ -251,8 +251,7 @@ export const transformOktaVerifyDeviceChallengePoll: IdxStepTransformer = ({
   if (challengeMethod === CHALLENGE_METHOD.CHROME_DTC) {
     // Chrome on iOS has no header-based Device Trust, so the widget runs the challenge through
     // Chrome's page API instead of the hidden iframe.
-    // TEMP(OKTA-1322907): isMac() included for local laptop testing only; revert before merge.
-    const useChromeDtcPageApi = BrowserFeatures.isIOS() || BrowserFeatures.isMac();
+    const useChromeDtcPageApi = DeviceTrust.isJsAttestationPlatform();
     uischema.elements.push(useChromeDtcPageApi ? deviceTrustChallenge : chromeDtcContainer);
   }
 
