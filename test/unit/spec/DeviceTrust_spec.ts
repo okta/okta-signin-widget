@@ -1,4 +1,5 @@
-import DeviceTrust, { toChallengeResponseHeader } from 'util/DeviceTrust';
+import BrowserFeatures from 'util/BrowserFeatures';
+import DeviceTrust, { toChallengeResponseHeader, withJsAttestationMode } from 'util/DeviceTrust';
 import Logger from 'util/Logger';
 
 type TestWindow = Window & {
@@ -225,6 +226,67 @@ describe('util/DeviceTrust', () => {
     });
   });
 
+  describe('isJsAttestationPlatform', () => {
+    it('is true on iOS', () => {
+      spyOn(BrowserFeatures, 'isIOS').and.returnValue(true);
+      spyOn(BrowserFeatures, 'isMac').and.returnValue(false);
+      expect(DeviceTrust.isJsAttestationPlatform()).toBe(true);
+    });
+
+    it('is false on other platforms', () => {
+      spyOn(BrowserFeatures, 'isIOS').and.returnValue(false);
+      spyOn(BrowserFeatures, 'isMac').and.returnValue(false);
+      expect(DeviceTrust.isJsAttestationPlatform()).toBe(false);
+    });
+
+    it('is true on a fake-signer platform', () => {
+      spyOn(BrowserFeatures, 'isIOS').and.returnValue(false);
+      spyOn(BrowserFeatures, 'isMac').and.returnValue(true);
+      expect(DeviceTrust.isJsAttestationPlatform()).toBe(true);
+    });
+  });
+
+  // TEMP(OKTA-1322907): remove with usesFakeSigner.
+  describe('fake signer', () => {
+    it('fabricates an attestation when usesFakeSigner() is true and Chrome has no Device Trust API', async () => {
+      spyOn(BrowserFeatures, 'isMac').and.returnValue(true);
+      spyOn(Logger, 'warn');
+      delete testWindow.chrome;
+
+      const attestation = await DeviceTrust.getAttestation('challenge_request');
+
+      expect(JSON.parse(window.atob(attestation))).toEqual(expect.objectContaining({
+        fabricated: true,
+        challenge: 'challenge_request',
+      }));
+    });
+
+    it('uses the real Chrome API even when usesFakeSigner() is true', async () => {
+      spyOn(BrowserFeatures, 'isMac').and.returnValue(true);
+      const getAttestation = jest.fn().mockResolvedValue('real_response');
+      testWindow.chrome = { enterprise: { deviceTrust: { getAttestation } } };
+
+      await expect(DeviceTrust.getAttestation('challenge_request')).resolves.toBe('real_response');
+    });
+  });
+
+  describe('withJsAttestationMode', () => {
+    it('adds attestationMode=js to a challenge URL that already has query parameters', () => {
+      expect(withJsAttestationMode('https://acme.okta.com/idp/device/dic123/challenge?transactionHandle=dit456'))
+        .toBe('https://acme.okta.com/idp/device/dic123/challenge?transactionHandle=dit456&attestationMode=js');
+    });
+
+    it('adds attestationMode=js to a challenge URL without query parameters', () => {
+      expect(withJsAttestationMode('https://acme.okta.com/idp/device/dic123/challenge'))
+        .toBe('https://acme.okta.com/idp/device/dic123/challenge?attestationMode=js');
+    });
+
+    it('does not duplicate attestationMode when the URL already has it', () => {
+      expect(withJsAttestationMode('https://acme.okta.com/challenge?attestationMode=redirect'))
+        .toBe('https://acme.okta.com/challenge?attestationMode=js');
+    });
+  });
+
   describe('runChallenge', () => {
     const challengeUrl = 'https://acme.okta.com/idp/device/dic123/challenge?transactionHandle=dit456';
     const challengeResponseUrl = 'https://acme.okta.com/idp/device/dic123/challenge-response?transactionHandle=dit456';
@@ -258,7 +320,7 @@ describe('util/DeviceTrust', () => {
 
       await expect(DeviceTrust.runChallenge(challengeUrl)).resolves.toBeUndefined();
 
-      expect(fetchMock).toHaveBeenNthCalledWith(1, challengeUrl, {
+      expect(fetchMock).toHaveBeenNthCalledWith(1, `${challengeUrl}&attestationMode=js`, {
         method: 'GET',
         headers: { Accept: 'application/json' },
       });

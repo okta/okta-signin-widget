@@ -27,6 +27,7 @@ import {
   REQUEST_PARAM_AUTHENTICATION_CANCEL_REASON,
 } from '../utils/Constants';
 import BrowserFeatures from '../../../util/BrowserFeatures';
+import DeviceTrust from '../../../util/DeviceTrust';
 
 export function appendLoginHint(deviceChallengeUrl, loginHint) {
   if (deviceChallengeUrl && loginHint) {
@@ -122,13 +123,6 @@ function handlePermissionState(view, currPermissionState, deviceChallenge) {
     addLoopbackView(view, deviceChallenge);
     break;
   }
-}
-
-// Chrome on iOS has no header-based Device Trust: it exposes a page API instead, so the widget
-// fetches the challenge and submits the signed response itself.
-function isChromeDTCJSPlatform() {
-  // TEMP(OKTA-1322907): isMac() included for local laptop testing only; revert before merge.
-  return BrowserFeatures.isIOS() || BrowserFeatures.isMac();
 }
 
 export function doChallenge(view, fromView) {
@@ -268,7 +262,7 @@ export function doChallenge(view, fromView) {
             <div class="spinner"></div>
           `
     }));
-    if (isChromeDTCJSPlatform()) {
+    if (DeviceTrust.isJsAttestationPlatform()) {
       view.doChromeDTCJS(deviceChallenge);
     } else {
       view.doChromeDTC(deviceChallenge);

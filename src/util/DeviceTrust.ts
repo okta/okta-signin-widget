@@ -26,6 +26,11 @@ import Logger from './Logger';
 // transaction. The device-challenge-poll keeps polling throughout and picks them up as on desktop.
 
 export const CHALLENGE_RESPONSE_HEADER_NAME = 'x-verified-access-challenge-response';
+// The widget is the only place that decides which Chrome DTC flow a browser uses. It tells the backend
+// through this query parameter on the challenge URL; without it the backend runs the desktop
+// header + redirect flow. A query parameter (not a header) keeps the request free of a CORS preflight.
+export const ATTESTATION_MODE_PARAM = 'attestationMode';
+export const ATTESTATION_MODE_JS = 'js';
 
 const API_UNAVAILABLE_ERROR_CODE = 'API_UNAVAILABLE';
 const ATTESTATION_TIMEOUT_ERROR_CODE = 'ATTESTATION_TIMEOUT';
@@ -43,6 +48,7 @@ interface DeviceTrustChallenge {
 }
 
 interface DeviceTrustClient {
+  isJsAttestationPlatform(): boolean;
   isTopLevelFrame(): boolean;
   getAttestation(challenge: string): Promise<string>;
   runChallenge(challengeUrl: string): Promise<void>;
@@ -117,18 +123,22 @@ const getDeviceTrustApi = (): DeviceTrustApi | undefined => {
     : undefined;
 };
 
-// TEMP(OKTA-1322907): Chrome on macOS does not expose chrome.enterprise.deviceTrust, so fabricate an
-// attestation there to exercise the widget <-> backend round trip from a laptop. The value is not signed
-// by Chrome, so Google Verified Access rejects it. Revert before merge.
-const FAKE_MAC_DEVICE_TRUST_API: DeviceTrustApi = {
+// TEMP(OKTA-1322907): the single switch for the fake signer, used to exercise the widget <-> backend
+// round trip from a laptop whose Chrome does not expose chrome.enterprise.deviceTrust. On a platform where
+// this returns true, the widget runs the JS attestation flow and, if Chrome has no Device Trust API,
+// fabricates an unsigned attestation that Google Verified Access rejects. Add or remove platforms here
+// only; return false (or delete this and FAKE_DEVICE_TRUST_API) before merge.
+export const usesFakeSigner = (): boolean => BrowserFeatures.isMac();
+
+const FAKE_DEVICE_TRUST_API: DeviceTrustApi = {
   getAttestation: (challenge: string): Promise<string> => {
-    Logger.warn('Using a fabricated Chrome Device Trust attestation (macOS local testing only).');
+    Logger.warn('Using a fabricated Chrome Device Trust attestation (local testing only).');
     const attestation = window.btoa(JSON.stringify({
       fabricated: true,
       challenge,
       timestamp: new Date().toISOString(),
     }));
-    trace('FAKE signer (macOS): fabricated an unsigned attestation; Google Verified Access will reject it.',
+    trace('FAKE signer: fabricated an unsigned attestation; Google Verified Access will reject it.',
       { attestation });
     return Promise.resolve(attestation);
   },
@@ -142,9 +152,9 @@ const waitForDeviceTrustApi = (): Promise<DeviceTrustApi> => {
     trace('chrome.enterprise.deviceTrust.getAttestation is available now; signer is REAL (Chrome).');
     return Promise.resolve(deviceTrust);
   }
-  if (BrowserFeatures.isMac()) {
-    trace('chrome.enterprise.deviceTrust is not available and this is macOS; signer is FAKE (fabricated).');
-    return Promise.resolve(FAKE_MAC_DEVICE_TRUST_API);
+  if (usesFakeSigner()) {
+    trace('chrome.enterprise.deviceTrust is not available and usesFakeSigner() is true; signer is FAKE (fabricated).');
+    return Promise.resolve(FAKE_DEVICE_TRUST_API);
   }
 
   trace(`chrome.enterprise.deviceTrust is not available yet; polling every ${API_DISCOVERY_INTERVAL_MS}ms `
@@ -290,8 +300,17 @@ const parseChallengeBody = (json: unknown): Partial<DeviceTrustChallenge> | null
   }
 };
 
+export const withJsAttestationMode = (challengeUrl: string): string => {
+  // Only reached on Chrome for iOS, which supports URL.
+  // eslint-disable-next-line compat/compat
+  const url = new URL(challengeUrl, window.location.href);
+  url.searchParams.set(ATTESTATION_MODE_PARAM, ATTESTATION_MODE_JS);
+  return url.toString();
+};
+
 // Only reached on Chrome for iOS, which supports fetch.
-const fetchChallenge = (challengeUrl: string): Promise<DeviceTrustChallenge> => {
+const fetchChallenge = (rawChallengeUrl: string): Promise<DeviceTrustChallenge> => {
+  const challengeUrl = withJsAttestationMode(rawChallengeUrl);
   trace(`GET challenge: ${challengeUrl}`);
   // eslint-disable-next-line compat/compat
   return fetch(challengeUrl, {
@@ -377,6 +396,11 @@ const logFailure = (step: string, error: unknown): void => {
 };
 
 const DeviceTrust: DeviceTrustClient = {
+  // Chrome on iOS has no header-based Device Trust: it exposes a page API instead, so the widget
+  // fetches the challenge and submits the signed response itself. v2 and Gen3 both branch on this.
+  // Platforms on the fake signer (see usesFakeSigner) also need the JS flow.
+  isJsAttestationPlatform: (): boolean => BrowserFeatures.isIOS() || usesFakeSigner(),
+
   // Chromium intentionally exposes Device Trust only to the main frame. Check this separately so
   // iframe deployments are logged as such instead of as a transient API availability failure.
   isTopLevelFrame: (): boolean => window.self === window.top,
@@ -391,7 +415,7 @@ const DeviceTrust: DeviceTrustClient = {
 
     return waitForDeviceTrustApi()
       .then((deviceTrust) => {
-        const signer = deviceTrust === FAKE_MAC_DEVICE_TRUST_API ? 'FAKE (macOS fabricated)' : 'REAL (Chrome)';
+        const signer = deviceTrust === FAKE_DEVICE_TRUST_API ? 'FAKE (fabricated)' : 'REAL (Chrome)';
         trace(`calling getAttestation, signer ${signer}, timeout ${ATTESTATION_TIMEOUT_MS}ms`,
           { challenge });
         const attestationStartedAt = Date.now();
@@ -416,7 +440,8 @@ const DeviceTrust: DeviceTrustClient = {
     trace('runChallenge started', {
       challengeUrl,
       userAgent: window.navigator.userAgent,
-      isMac: BrowserFeatures.isMac(),
+      usesFakeSigner: usesFakeSigner(),
+      isJsAttestationPlatform: DeviceTrust.isJsAttestationPlatform(),
       isTopLevelFrame: DeviceTrust.isTopLevelFrame(),
       deviceTrustApiPresent: typeof traceWindow.chrome?.enterprise?.deviceTrust?.getAttestation === 'function',
     });
