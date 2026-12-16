@@ -1,5 +1,5 @@
 import BrowserFeatures from 'util/BrowserFeatures';
-import DeviceTrust, { toChallengeResponseHeader, withJsAttestationMode } from 'util/DeviceTrust';
+import DeviceTrust, { toChallengeResponseHeader, toTraceUrl, withJsAttestationMode } from 'util/DeviceTrust';
 import Logger from 'util/Logger';
 
 type TestWindow = Window & {
@@ -298,6 +298,16 @@ describe('util/DeviceTrust', () => {
   describe('runChallenge', () => {
     const challengeUrl = 'https://acme.okta.com/idp/device/dic123/challenge?transactionHandle=dit456';
     const challengeResponseUrl = 'https://acme.okta.com/idp/device/dic123/challenge-response?transactionHandle=dit456';
+    // TEMP(OKTA-1322907): trace upload, remove before merge.
+    const traceUrl = 'https://acme.okta.com/idp/device/dic123/challenge-trace?transactionHandle=dit456';
+    const expectTraceUploaded = (callNumber: number) => {
+      expect(fetchMock).toHaveBeenNthCalledWith(callNumber, traceUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: expect.any(String),
+        keepalive: true,
+      });
+    };
     const testGlobal = globalThis as unknown as { fetch?: typeof fetch };
     let originalFetch: typeof fetch | undefined;
     let fetchMock: jest.Mock;
@@ -364,7 +374,8 @@ describe('util/DeviceTrust', () => {
 
       await expect(DeviceTrust.runChallenge(challengeUrl)).resolves.toBeUndefined();
 
-      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expectTraceUploaded(2);
       expect(getAttestation).not.toHaveBeenCalled();
       expect(Logger.error).toHaveBeenCalled();
     });
@@ -378,8 +389,9 @@ describe('util/DeviceTrust', () => {
 
       await expect(DeviceTrust.runChallenge(challengeUrl)).resolves.toBeUndefined();
 
-      expect(fetchMock).toHaveBeenCalledTimes(2);
-      expect(fetchMock).toHaveBeenLastCalledWith(challengeResponseUrl, { method: 'GET', headers: {} });
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(fetchMock).toHaveBeenNthCalledWith(2, challengeResponseUrl, { method: 'GET', headers: {} });
+      expectTraceUploaded(3);
       expect(Logger.error).toHaveBeenCalled();
     });
 
@@ -393,7 +405,8 @@ describe('util/DeviceTrust', () => {
       await expect(DeviceTrust.runChallenge(challengeUrl)).resolves.toBeUndefined();
 
       expect(getAttestation).not.toHaveBeenCalled();
-      expect(fetchMock).toHaveBeenLastCalledWith(challengeResponseUrl, { method: 'GET', headers: {} });
+      expect(fetchMock).toHaveBeenNthCalledWith(2, challengeResponseUrl, { method: 'GET', headers: {} });
+      expectTraceUploaded(3);
     });
 
     it('stops without attesting when the challenge request fails', async () => {
@@ -403,16 +416,69 @@ describe('util/DeviceTrust', () => {
 
       await expect(DeviceTrust.runChallenge(challengeUrl)).resolves.toBeUndefined();
 
-      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expectTraceUploaded(2);
       expect(getAttestation).not.toHaveBeenCalled();
       expect(Logger.error).toHaveBeenCalled();
     });
 
     it('never rejects, even when the network fails', async () => {
-      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
 
       await expect(DeviceTrust.runChallenge(challengeUrl)).resolves.toBeUndefined();
       expect(Logger.error).toHaveBeenCalled();
+      expectTraceUploaded(2);
+    });
+
+    // TEMP(OKTA-1322907): trace upload for Splunk, remove before merge.
+    it('uploads only this run\'s trace, with long values shortened', async () => {
+      const longAttestation = 'a'.repeat(2000);
+      const getAttestation = jest.fn().mockResolvedValue(longAttestation);
+      testWindow.chrome = { enterprise: { deviceTrust: { getAttestation } } };
+      fetchMock.mockResolvedValueOnce(jsonResponse(502));
+      await DeviceTrust.runChallenge(challengeUrl);
+
+      fetchMock.mockReset();
+      fetchMock
+        .mockResolvedValueOnce(jsonResponse(200, { challenge: 'Y2hhbGxlbmdl', challengeResponseUrl }))
+        .mockResolvedValueOnce(jsonResponse(200))
+        .mockResolvedValueOnce(jsonResponse(204));
+      await DeviceTrust.runChallenge(challengeUrl);
+
+      expectTraceUploaded(3);
+      const body = fetchMock.mock.calls[2][1].body as string;
+      const entries = JSON.parse(body);
+      expect(entries[0].message).toBe('runChallenge started');
+      expect(entries.some((entry: { message: string }) => entry.message.includes('status 502'))).toBe(false);
+      expect(body).not.toContain(longAttestation);
+      expect(body).toContain('...[2000 chars]');
+      expect(entries[entries.length - 1].message).toBe('runChallenge finished; device-challenge-poll continues.');
+    });
+
+    it('serializes errors in the uploaded trace', async () => {
+      fetchMock.mockResolvedValueOnce(jsonResponse(502)).mockResolvedValueOnce(jsonResponse(204));
+
+      await DeviceTrust.runChallenge(challengeUrl);
+
+      const entries = JSON.parse(fetchMock.mock.calls[1][1].body);
+      const failure = entries.find((entry: { message: string }) => entry.message.startsWith('FAILED at challenge'));
+      expect(failure.details).toEqual({
+        name: 'DeviceTrustClientError',
+        message: 'The Device Trust challenge request failed with status 502.',
+        code: expect.any(String),
+      });
+    });
+  });
+
+  // TEMP(OKTA-1322907): trace upload for Splunk, remove before merge.
+  describe('toTraceUrl', () => {
+    it('points at challenge-trace and drops attestationMode', () => {
+      expect(toTraceUrl('https://acme.okta.com/idp/device/dic123/challenge?transactionHandle=dit456&attestationMode=js'))
+        .toBe('https://acme.okta.com/idp/device/dic123/challenge-trace?transactionHandle=dit456');
+    });
+
+    it('returns undefined for a URL that is not a challenge URL', () => {
+      expect(toTraceUrl('https://acme.okta.com/idp/device/dic123/other')).toBeUndefined();
     });
   });
 });
