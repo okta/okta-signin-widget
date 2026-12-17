@@ -1,7 +1,7 @@
 {
-  "stateHandle": "02.id.mock-nfc-identify-statehandle",
   "version": "1.0.0",
-  "expiresAt": "2026-07-01T20:00:00.000Z",
+  "stateHandle": "02.id.mock-nfc-identify-statehandle",
+  "expiresAt": "2026-12-17T22:20:56.000Z",
   "intent": "LOGIN",
   "remediation": {
     "type": "array",
@@ -13,12 +13,17 @@
         "name": "identify",
         "href": "http://localhost:3000/idp/idx/identify",
         "method": "POST",
-        "accepts": "application/vnd.okta.v1+json",
+        "produces": "application/ion+json; okta-version=1.0.0",
         "value": [
           {
             "name": "identifier",
             "label": "Username",
             "required": true
+          },
+          {
+            "name": "rememberMe",
+            "type": "boolean",
+            "label": "Remember this device"
           },
           {
             "name": "stateHandle",
@@ -27,17 +32,27 @@
             "visible": false,
             "mutable": false
           }
-        ]
+        ],
+        "accepts": "application/json; okta-version=1.0.0"
       },
       {
         "rel": [
           "create-form"
         ],
         "name": "launch-nfc-authenticator",
+        "relatesTo": [
+          "authenticatorChallenge"
+        ],
         "href": "http://localhost:3000/idp/idx/authenticators/nfc/launch",
         "method": "POST",
-        "accepts": "application/vnd.okta.v1+json",
+        "accepts": "application/json; okta-version=1.0.0",
+        "produces": "application/ion+json; okta-version=1.0.0",
         "value": [
+          {
+            "name": "rememberMe",
+            "type": "boolean",
+            "label": "Remember this device"
+          },
           {
             "name": "stateHandle",
             "required": true,
@@ -46,19 +61,9 @@
             "mutable": false
           }
         ],
-        "relatesTo": [
-          "$.currentAuthenticator"
-        ],
-        "customAuthenticatorName": "Badge"
+        "customAuthenticatorName": "Custom Name 3"
       }
     ]
-  },
-  "authenticatorChallenge": {
-    "type": "object",
-    "value": {
-      "challengeMethod": "CUSTOM_URI",
-      "href": "com-okta-authenticator:/deviceChallenge?challengeRequest=mock-nfc-challenge-jwt"
-    }
   },
   "cancel": {
     "rel": [
@@ -67,7 +72,7 @@
     "name": "cancel",
     "href": "http://localhost:3000/idp/idx/cancel",
     "method": "POST",
-    "accepts": "application/vnd.okta.v1+json",
+    "produces": "application/ion+json; okta-version=1.0.0",
     "value": [
       {
         "name": "stateHandle",
@@ -76,28 +81,43 @@
         "visible": false,
         "mutable": false
       }
-    ]
+    ],
+    "accepts": "application/json; okta-version=1.0.0"
   },
   "app": {
     "type": "object",
     "value": {
       "name": "okta_enduser",
       "label": "Okta Dashboard",
-      "id": "0oa1mock00000000000"
+      "id": "0oa1vg42HZCWu7jdT0g5"
     }
   },
-  "currentAuthenticator": {
+  "authenticatorChallenge": {
     "type": "object",
     "value": {
-      "type": "proximity",
-      "key": "nfc_pin",
-      "id": "aut9rm692u6DV6WN60g5",
-      "displayName": "Badge",
-      "methods": [
-        {
-          "type": "nfc_pin"
-        }
-      ]
+      "challengeMethod": "CUSTOM_URI",
+      "href": "com-okta-authenticator:/deviceChallenge?challengeRequest=mock-nfc-challenge-jwt",
+      "downloadHref": "https://apps.apple.com/us/app/okta-verify/id490179405"
+    }
+  },
+  "authentication": {
+    "type": "object",
+    "value": {
+      "protocol": "OAUTH2.0",
+      "issuer": {
+        "id": "default",
+        "name": "default",
+        "uri": "http://localhost:3000/oauth2/default"
+      },
+      "request": {
+        "scope": "openid profile email",
+        "response_type": "code",
+        "redirect_uri": "http://localhost:3000",
+        "state": "mock-state-value",
+        "code_challenge": "mock-code-challenge",
+        "code_challenge_method": "S256",
+        "nonce": "mock-nonce-value"
+      }
     }
   }
 }

@@ -10,11 +10,17 @@
  * See the License for the specific language governing permissions and limitations under the License.
  */
 
+import {
+  getNfcPinI18nKey,
+  getNfcPinI18nParams,
+  NFC_PIN_I18N_KEYS,
+} from '../../../../util/nfcPinDisplayNameUtils';
 import { CHALLENGE_METHOD, IDX_STEP } from '../../constants';
 import {
   DescriptionElement,
   FieldElement,
   IdxStepTransformer,
+  InfoboxElement,
   LinkElement,
   OpenOktaVerifyFPButtonElement,
   TitleElement,
@@ -31,7 +37,10 @@ import { transformNfcPinCreate } from './transformNfcPinCreate';
 const transformDeviceChallengePoll: IdxStepTransformer = ({ formBag, transaction }) => {
   const { uischema } = formBag;
 
-  const contextualData = transaction.rawIdxState?.currentAuthenticator?.value?.contextualData;
+  const currentAuthenticator = transaction.rawIdxState?.currentAuthenticator?.value;
+  const contextualData = currentAuthenticator?.contextualData;
+  const displayName = currentAuthenticator?.displayName;
+  const description = (currentAuthenticator as any)?.description;
   const setupNfcUrl = contextualData?.setupNfcUrl;
   const serverChallengeMethod = contextualData?.challenge?.value?.challengeMethod;
   // Backend only sends APP_LINK, UNIVERSAL_LINK or CUSTOM_URI for NFC enroll.
@@ -45,7 +54,11 @@ const transformDeviceChallengePoll: IdxStepTransformer = ({ formBag, transaction
   const titleElement: TitleElement = {
     type: 'Title',
     options: {
-      content: loc('oie.enroll.nfc_pin.title', 'login'),
+      content: loc(
+        getNfcPinI18nKey(NFC_PIN_I18N_KEYS.ENROLL_TITLE, displayName),
+        'login',
+        getNfcPinI18nParams(displayName),
+      ),
     },
   };
 
@@ -96,9 +109,30 @@ const transformDeviceChallengePoll: IdxStepTransformer = ({ formBag, transaction
     },
   };
 
+  const additionalInstructionsElements = description ? [
+    {
+      type: 'Description',
+      options: {
+        content: `<strong>${loc('oie.nfc_pin.instructions.additional', 'login')}</strong>`,
+      },
+    } as DescriptionElement,
+    {
+      type: 'InfoBox',
+      options: {
+        message: {
+          class: 'INFO',
+          message: description,
+        },
+        class: 'INFO',
+        dataSe: 'additionalInstructionsCallout',
+      },
+    } as InfoboxElement,
+  ] : [];
+
   uischema.elements = [
     titleElement,
     descriptionElement,
+    ...additionalInstructionsElements,
     openOktaVerifyButton,
     ...(returnToListLink ? [returnToListLink] : []),
     cancelLink,

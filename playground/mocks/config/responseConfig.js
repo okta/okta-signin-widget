@@ -1342,6 +1342,7 @@ const nfcPinEnroll = {
     'authenticator-enroll-password',
     // 'authenticator-enroll-nfc-pin-custom',  // Custom NFC name + description
     // 'authenticator-enroll-nfc-pin-device-challenge',  // Start directly at enroll-poll (OV launched)
+    // 'authenticator-enroll-nfc-pin-device-challenge-custom',  // Custom NFC name + description
     // 'authenticator-enroll-nfc-pin-pin-creation',  // Start directly at PIN creation
   ],
   '/idp/idx/credential/enroll': [
