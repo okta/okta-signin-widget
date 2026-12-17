@@ -313,6 +313,35 @@ describe('v2/utils/AuthenticatorUtil', function() {
       });
     });
 
+    describe('getAuthenticatorDataForVerification - NFC cases', function() {
+      it('returns the default description when no custom description is set', function() {
+        const authenticator = {
+          authenticatorKey: 'nfc_pin',
+          label: 'NFC',
+          relatesTo: {
+            displayName: 'NFC',
+          }
+        };
+        const data = getAuthenticatorDataForVerification(authenticator);
+        expect(data.description).toBe('Tap your NFC device and enter your PIN');
+        expect(data.ariaLabel).toBe('Select NFC.');
+      });
+
+      it('returns the custom description when one is set', function() {
+        const authenticator = {
+          authenticatorKey: 'nfc_pin',
+          label: 'Badge',
+          relatesTo: {
+            displayName: 'Badge',
+            description: 'Tap your badge',
+          }
+        };
+        const data = getAuthenticatorDataForVerification(authenticator);
+        expect(data.description).toBe('Tap your badge');
+        expect(data.ariaLabel).toBe('Select Badge.');
+      });
+    });
+
     describe('getAuthenticatorDataForVerification - WebAuthn cases', function() {
       it('returns empty description for verify flow regardless of displayName', function() {
         const authenticator = {

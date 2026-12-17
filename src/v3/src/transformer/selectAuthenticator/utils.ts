@@ -314,7 +314,7 @@ const getAuthenticatorDescription = (
     case AUTHENTICATOR_KEY.OV:
       return option.label;
     case AUTHENTICATOR_KEY.NFC_PIN:
-      return loc('oie.nfc_pin.verify.description', 'login');
+      return option.relatesTo?.description || loc('oie.nfc_pin.verify.description', 'login');
     default:
       return undefined;
   }

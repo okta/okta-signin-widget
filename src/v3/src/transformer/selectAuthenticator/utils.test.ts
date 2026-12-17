@@ -426,6 +426,29 @@ describe('Select Authenticator Utility Tests', () => {
       expect(authenticatorOptionValues[1].options.actionParams?.['authenticator.methodType']).toBe('push');
     });
 
+    it.each([
+      ['no custom description is set', undefined, 'oie.nfc_pin.verify.description'],
+      ['a custom description is set', 'Tap your badge', 'Tap your badge'],
+    ])('should use the right NFC description when %s', (_, description, expectedDescription) => {
+      const options: IdxOption[] = [{
+        label: 'Badge',
+        value: [{ name: 'methodType', value: AUTHENTICATOR_KEY.NFC_PIN }],
+        relatesTo: {
+          id: '',
+          type: '',
+          methods: [{ type: '' }],
+          displayName: 'Badge',
+          key: AUTHENTICATOR_KEY.NFC_PIN,
+          ...(description !== undefined && { description }),
+        },
+      }];
+      const authenticatorOptionValues = getAuthenticatorVerifyButtonElements(options, stepName);
+
+      expect(authenticatorOptionValues.length).toBe(1);
+      expect(authenticatorOptionValues[0].label).toBe('Badge');
+      expect(authenticatorOptionValues[0].options.description).toBe(expectedDescription);
+    });
+
     it('should only create one webauthn and custom_app Authenticator buttons when duplicate options exists in IDX response', () => {
       const options: IdxOption[] = [
         { key: AUTHENTICATOR_KEY.WEBAUTHN, id: 'abc123' },

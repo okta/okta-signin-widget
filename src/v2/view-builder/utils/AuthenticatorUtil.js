@@ -71,11 +71,11 @@ const getWebAuthnDescriptionConfig = (authenticator, displayName, isVerifyAuthen
 };
 
 const getNfcPinDescriptionConfig = (authenticator, isVerifyAuthenticator) => {
-  if (isVerifyAuthenticator) {
-    return loc('oie.nfc_pin.verify.description', 'login');
-  }
+  const defaultKey = isVerifyAuthenticator
+    ? 'oie.nfc_pin.verify.description'
+    : 'oie.nfc_pin.authenticator.description';
 
-  return authenticator.relatesTo?.description || loc('oie.nfc_pin.authenticator.description', 'login');
+  return authenticator.relatesTo?.description || loc(defaultKey, 'login');
 };
 
 /**
