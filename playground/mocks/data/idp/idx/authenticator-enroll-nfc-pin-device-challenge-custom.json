@@ -1,8 +1,8 @@
 {
-  "stateHandle": "02.id.GbemJn1lKWO5u5vQm-kTRR4rAOJBH2dy0wJLCdmj",
   "version": "1.0.0",
-  "expiresAt": "2024-12-20T21:42:53.000Z",
-  "intent": "LOGIN",
+  "stateHandle": "02.id.GbemJn1lKWO5u5vQm-kTRR4rAOJBH2dy0wJLCdmj",
+  "expiresAt": "2026-12-17T22:17:04.000Z",
+  "intent": "CREDENTIAL_ENROLLMENT",
   "remediation": {
     "type": "array",
     "value": [
@@ -53,67 +53,13 @@
                       {
                         "name": "methodType",
                         "required": false,
-                        "value": "nfc",
+                        "value": "nfc_pin",
                         "mutable": false
                       }
                     ]
                   }
                 },
                 "relatesTo": "$.authenticators.value[0]"
-              },
-              {
-                "label": "Passkeys",
-                "value": {
-                  "form": {
-                    "value": [
-                      {
-                        "name": "id",
-                        "required": true,
-                        "value": "aut1vgasF6AxLGUla0g5",
-                        "mutable": false
-                      },
-                      {
-                        "name": "methodType",
-                        "required": false,
-                        "value": "webauthn",
-                        "mutable": false
-                      }
-                    ]
-                  }
-                },
-                "relatesTo": "$.authenticators.value[1]"
-              },
-              {
-                "label": "Phone",
-                "value": {
-                  "form": {
-                    "value": [
-                      {
-                        "name": "id",
-                        "required": true,
-                        "value": "aut1vg8x7j8eMRZJU0g5",
-                        "mutable": false
-                      },
-                      {
-                        "name": "methodType",
-                        "type": "string",
-                        "required": false,
-                        "options": [
-                          {
-                            "label": "SMS",
-                            "value": "sms"
-                          }
-                        ]
-                      },
-                      {
-                        "name": "phoneNumber",
-                        "label": "Phone number",
-                        "required": false
-                      }
-                    ]
-                  }
-                },
-                "relatesTo": "$.authenticators.value[2]"
               }
             ]
           },
@@ -156,7 +102,8 @@
         "challenge": {
           "type": "object",
           "value": {
-            "challengeRequest": "ftK8azJCfmMiintWS9IbnrrZUeHFBkJpnT"
+            "challengeMethod": "CUSTOM_URI",
+            "challengeRequest": "mock-nfc-challenge-request"
           }
         }
       },
@@ -165,9 +112,11 @@
       "id": "aut1x087Op592Np950g5",
       "displayName": "Custom Name 3",
       "description": "Custom description goes here",
+      "deviceKnown": true,
       "methods": [
         {
-          "type": "nfc"
+          "type": "nfc_pin",
+          "phishingResistantCapable": false
         }
       ]
     }
@@ -181,33 +130,14 @@
         "id": "aut1x087Op592Np950g5",
         "displayName": "Custom Name 3",
         "description": "Custom description goes here",
+        "deviceKnown": true,
         "methods": [
           {
-            "type": "nfc"
+            "type": "nfc_pin",
+            "phishingResistantCapable": false
           }
-        ]
-      },
-      {
-        "type": "security_key",
-        "key": "webauthn",
-        "id": "aut1vgasF6AxLGUla0g5",
-        "displayName": "Passkeys",
-        "methods": [
-          {
-            "type": "webauthn"
-          }
-        ]
-      },
-      {
-        "type": "phone",
-        "key": "phone_number",
-        "id": "aut1vg8x7j8eMRZJU0g5",
-        "displayName": "Phone",
-        "methods": [
-          {
-            "type": "sms"
-          }
-        ]
+        ],
+        "allowedFor": "none"
       }
     ]
   },
@@ -244,10 +174,12 @@
       "type": "proximity",
       "key": "nfc_pin",
       "id": "aut1x087Op592Np950g5",
-      "displayName": "NFC",
+      "displayName": "Custom Name 3",
+      "description": "Custom description goes here",
       "methods": [
         {
-          "type": "nfc"
+          "type": "nfc_pin",
+          "phishingResistantCapable": false
         }
       ]
     }
@@ -261,7 +193,8 @@
         "firstName": "Test",
         "lastName": "User",
         "timeZone": "America/Los_Angeles",
-        "locale": "en_US"
+        "locale": "en_US",
+        "email": "t***r@example.com"
       }
     }
   },
@@ -295,21 +228,8 @@
   "authentication": {
     "type": "object",
     "value": {
-      "protocol": "OAUTH2.0",
-      "issuer": {
-        "id": "default",
-        "name": "default",
-        "uri": "http://localhost:3000/oauth2/default"
-      },
-      "request": {
-        "scope": "openid profile email",
-        "response_type": "code",
-        "redirect_uri": "http://localhost:3000",
-        "state": "mock-state-value",
-        "code_challenge": "mock-code-challenge",
-        "code_challenge_method": "S256",
-        "nonce": "mock-nonce-value"
-      }
+      "protocol": "URL",
+      "request": {}
     }
   }
 }

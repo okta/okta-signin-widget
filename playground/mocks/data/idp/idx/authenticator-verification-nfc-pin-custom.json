@@ -1,7 +1,7 @@
 {
   "version": "1.0.0",
   "stateHandle": "02.id.RnZmaz2QsT5NyGYJ1HylbZYlz3Lpo03ckQkAbUvg",
-  "expiresAt": "2026-07-08T15:22:18.000Z",
+  "expiresAt": "2026-12-17T22:21:57.000Z",
   "intent": "LOGIN",
   "remediation": {
     "type": "array",
@@ -86,9 +86,11 @@
         "id": "aut1x087Op592Np950g5",
         "displayName": "Custom Name 3",
         "description": "Custom description goes here",
+        "deviceKnown": true,
         "methods": [
           {
-            "type": "nfc_pin"
+            "type": "nfc_pin",
+            "phishingResistantCapable": false
           }
         ],
         "allowedFor": "none"
@@ -100,7 +102,8 @@
         "displayName": "Password",
         "methods": [
           {
-            "type": "password"
+            "type": "password",
+            "phishingResistantCapable": false
           }
         ],
         "allowedFor": "none"
@@ -114,7 +117,7 @@
         "type": "proximity",
         "key": "nfc_pin",
         "id": "npc25ydixNVTHeaHB0g5",
-        "displayName": "NFC",
+        "displayName": "Custom Name 3",
         "methods": [
           {
             "type": "nfc_pin"
@@ -172,20 +175,18 @@
     "value": {
       "protocol": "OAUTH2.0",
       "issuer": {
+        "id": "default",
         "name": "default",
-        "uri": "http://localhost:3000"
+        "uri": "http://localhost:3000/oauth2/default"
       },
       "request": {
-        "max_age": -1,
-        "scope": "openid profile email okta.users.read.self okta.users.manage.self okta.internal.enduser.read okta.internal.enduser.manage okta.enduser.dashboard.read okta.enduser.dashboard.manage okta.myAccount.sessions.manage okta.internal.navigation.enduser.read",
-        "display": "page",
+        "scope": "openid profile email",
         "response_type": "code",
-        "redirect_uri": "http://localhost:3000/enduser/callback",
+        "redirect_uri": "http://localhost:3000",
         "state": "mock-state-value",
-        "code_challenge_method": "S256",
-        "nonce": "mock-nonce-value",
         "code_challenge": "mock-code-challenge",
-        "response_mode": "query"
+        "code_challenge_method": "S256",
+        "nonce": "mock-nonce-value"
       }
     }
   }
