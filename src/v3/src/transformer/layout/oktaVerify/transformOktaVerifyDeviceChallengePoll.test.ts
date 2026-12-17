@@ -16,6 +16,7 @@ import {
   ActionPendingElement,
   ChromeDtcContainerElement,
   DescriptionElement,
+  DeviceTrustChallengeElement,
   LinkElement,
   OpenOktaVerifyFPButtonElement,
   SpinnerElement,
@@ -25,6 +26,7 @@ import {
   WidgetProps,
 } from 'src/types';
 
+import BrowserFeatures from '../../../../../util/BrowserFeatures';
 import * as utils from '../../../util/idxUtils';
 import { transformOktaVerifyDeviceChallengePoll } from './transformOktaVerifyDeviceChallengePoll';
 
@@ -178,6 +180,57 @@ describe('Transform Okta Verify Device Challenge Poll Tests', () => {
         .toBe('Link');
       expect((updatedFormBag.uischema.elements[2] as LinkElement).options.step)
         .toBe('cancel');
+    });
+
+    it('should run the challenge through the Device Trust page API instead of the iframe on iOS', () => {
+      const isIOSSpy = jest.spyOn(BrowserFeatures, 'isIOS').mockReturnValue(true);
+      // @ts-expect-error Property 'challengeMethod' does not exist on type 'IdxAuthenticator'.
+      transaction.nextStep?.relatesTo.value.challengeMethod = 'CHROME_DTC';
+      transaction.availableSteps = undefined;
+
+      const updatedFormBag = transformOktaVerifyDeviceChallengePoll({
+        transaction,
+        formBag,
+        widgetProps,
+      });
+
+      expect(updatedFormBag.uischema.elements.length).toBe(3);
+      expect(updatedFormBag.uischema.elements[0].type).toBe('ActionPending');
+      expect((updatedFormBag.uischema.elements[0] as ActionPendingElement).options.content)
+        .toBe('deviceTrust.sso.redirectText');
+      const element = updatedFormBag.uischema.elements[1] as DeviceTrustChallengeElement;
+      expect(element.type).toBe('DeviceTrustChallenge');
+      expect(element.options.href).toBe('okta-verify.html');
+      expect(updatedFormBag.uischema.elements.some(({ type }) => type === 'ChromeDtcContainer')).toBe(false);
+      expect((updatedFormBag.uischema.elements[2] as LinkElement).options.step)
+        .toBe('cancel');
+      isIOSSpy.mockRestore();
+    });
+
+    it('should use the Device Trust page API on macOS only when okta-core enables it', () => {
+      const isIOSSpy = jest.spyOn(BrowserFeatures, 'isIOS').mockReturnValue(false);
+      const isMacSpy = jest.spyOn(BrowserFeatures, 'isMac').mockReturnValue(true);
+      // @ts-expect-error Property 'challengeMethod' does not exist on type 'IdxAuthenticator'.
+      transaction.nextStep?.relatesTo.value.challengeMethod = 'CHROME_DTC';
+      transaction.availableSteps = undefined;
+
+      const withoutKillSwitch = transformOktaVerifyDeviceChallengePoll({
+        transaction, formBag, widgetProps,
+      });
+      expect(withoutKillSwitch.uischema.elements[1].type).toBe('ChromeDtcContainer');
+
+      formBag.uischema.elements = [];
+      // @ts-expect-error macOSJsAttestationEnabled is not on IdxAuthenticator
+      transaction.nextStep?.relatesTo.value.macOSJsAttestationEnabled = true;
+      const withKillSwitch = transformOktaVerifyDeviceChallengePoll({
+        transaction, formBag, widgetProps,
+      });
+      const element = withKillSwitch.uischema.elements[1] as DeviceTrustChallengeElement;
+      expect(element.type).toBe('DeviceTrustChallenge');
+      expect(element.options.macOSJsAttestationEnabled).toBe(true);
+
+      isIOSSpy.mockRestore();
+      isMacSpy.mockRestore();
     });
   });
 
