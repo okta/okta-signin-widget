@@ -1376,7 +1376,8 @@ const nfcPinVerify = {
     'authenticator-verification-nfc-pin', // Go directly to card verified → PIN entry (challenge-authenticator)
     // 'authenticator-verification-nfc-pin-device-challenge',  // Go directly to NFC device challenge (challenge-poll)
     // 'identify-with-nfc-launch-authenticator',
-    // 'identify-with-nfc-launch-authenticator-custom-name',  // Custom NFC name
+    // 'identify-with-nfc-launch-authenticator-custom',  // Custom NFC name
+    // 'authenticator-verification-nfc-pin-device-challenge-custom',  // Custom NFC name + description
   ],
   '/idp/idx/identify': [
     'authenticator-verification-nfc-pin-device-challenge',
