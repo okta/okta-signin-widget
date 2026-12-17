@@ -61,6 +61,28 @@ describe('util/DeviceTrust', () => {
     expect(getAttestation).toHaveBeenCalledWith('challenge_request');
   });
 
+  // TEMP(OKTA-1322907): covers the debug trace in checkForApi, remove before merge.
+  it('traces every API check with a timestamp', async () => {
+    jest.useFakeTimers();
+    testWindow.chrome = undefined;
+    const traceWindow = window as Window & { __oktaChromeDtcTrace?: Array<{ at: string; message: string }> };
+    traceWindow.__oktaChromeDtcTrace = [];
+
+    const request = DeviceTrust.getAttestation('challenge_request');
+    jest.advanceTimersByTime(50);
+    const getAttestation = jest.fn().mockResolvedValue('challenge_response');
+    testWindow.chrome = { enterprise: { deviceTrust: { getAttestation } } };
+    jest.advanceTimersByTime(50);
+    await expect(request).resolves.toBe('challenge_response');
+
+    const checks = traceWindow.__oktaChromeDtcTrace.filter(({ message }) => message.startsWith('checkForApi attempt'));
+    expect(checks.map(({ message }) => message)).toEqual([
+      expect.stringMatching(/^checkForApi attempt 1 after \d+ms: getAttestation not found\.$/),
+      expect.stringMatching(/^checkForApi attempt 2 after \d+ms: getAttestation found\.$/),
+    ]);
+    checks.forEach(({ at }) => expect(new Date(at).toISOString()).toBe(at));
+  });
+
   it('rejects when the API is unavailable after the discovery deadline', async () => {
     jest.useFakeTimers();
     testWindow.chrome = undefined;

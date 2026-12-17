@@ -98,8 +98,12 @@ let currentRunTrace: TraceEntry[] = [];
 const TRACE_UPLOAD_MAX_STRING_CHARS = 512;
 
 const trace = (message: string, details?: unknown): void => {
-  const elapsedMs = traceStartedAt ? Date.now() - traceStartedAt : 0;
-  const line = `${TRACE_PREFIX} +${elapsedMs}ms ${message}`;
+  const now = Date.now();
+  const elapsedMs = traceStartedAt ? now - traceStartedAt : 0;
+  // TEMP(OKTA-1322907): wall-clock timestamp on every trace, in the console line and in the entry
+  // uploaded to okta-core (as `at`). Remove before merge.
+  const at = new Date(now).toISOString();
+  const line = `${TRACE_PREFIX} ${at} +${elapsedMs}ms ${message}`;
   /* eslint-disable no-console */
   if (typeof details === 'undefined') {
     window.console.info(line);
@@ -109,7 +113,7 @@ const trace = (message: string, details?: unknown): void => {
   /* eslint-enable no-console */
   const traceWindow = window as TraceWindow;
   const buffer = traceWindow.__oktaChromeDtcTrace || (traceWindow.__oktaChromeDtcTrace = []);
-  const entry = { at: new Date().toISOString(), elapsedMs, message, details };
+  const entry = { at, elapsedMs, message, details };
   buffer.push(entry);
   if (currentRunTrace.length < TRACE_BUFFER_SIZE) {
     currentRunTrace.push(entry);
@@ -265,8 +269,20 @@ const waitForDeviceTrustApi = (deviceChallenge?: ChromeDtcDeviceChallenge): Prom
       ));
     }, API_DISCOVERY_TIMEOUT_MS);
 
+    // TEMP(OKTA-1322907): counts checkForApi calls for the trace below. Remove before merge.
+    let checkAttempt = 0;
     const checkForApi = () => {
       const availableApi = getDeviceTrustApi();
+      // TEMP(OKTA-1322907): trace every API check to confirm the poll is running. Remove before merge.
+      checkAttempt += 1;
+      const traceWindow = window as DeviceTrustWindow;
+      trace(`checkForApi attempt ${checkAttempt} after ${Date.now() - discoveryStartedAt}ms: `
+        + `getAttestation ${availableApi ? 'found' : 'not found'}.`, {
+        chrome: typeof traceWindow.chrome,
+        enterprise: typeof traceWindow.chrome?.enterprise,
+        deviceTrust: typeof traceWindow.chrome?.enterprise?.deviceTrust,
+        getAttestation: typeof traceWindow.chrome?.enterprise?.deviceTrust?.getAttestation,
+      });
       if (availableApi) {
         window.clearTimeout(timeoutTimer);
         trace(`chrome.enterprise.deviceTrust appeared after ${Date.now() - discoveryStartedAt}ms; `
