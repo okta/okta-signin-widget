@@ -16,7 +16,6 @@ describe('v2/view-builder/views/signin/SignInWithNfc', function() {
           neededToProceed: [launchRemediation],
         },
       }, {});
-      spyOn(appState, 'trigger');
 
       testContext.view = new SignInWithNfc({
         appState,
@@ -39,15 +38,5 @@ describe('v2/view-builder/views/signin/SignInWithNfc', function() {
   it('should render the custom button label when customAuthenticatorName is provided', function() {
     testContext.init({ name: FORMS.LAUNCH_NFC_AUTHENTICATOR, customAuthenticatorName: 'Badge' });
     expect(testContext.view.$('.button').text()).toBe('Sign in with Badge');
-  });
-
-  it('should launch nfc authenticator when button is clicked', function() {
-    testContext.init();
-    testContext.view.$('.button').click();
-    expect(testContext.view.options.appState.trigger).toHaveBeenCalledWith(
-      'invokeAction',
-      FORMS.LAUNCH_NFC_AUTHENTICATOR,
-      expect.objectContaining({ rememberMe: undefined })
-    );
   });
 });

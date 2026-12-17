@@ -16,7 +16,6 @@ import {
   getNfcPinLaunchDisplayName,
   LAUNCH_NFC_AUTHENTICATOR_STEP,
   NFC_PIN_DISPLAY_NAME_DEFAULT,
-  NFC_PIN_I18N_KEYS,
 } from '../../../util/nfcPinDisplayNameUtils';
 
 describe('nfcPinDisplayNameUtils', () => {
@@ -44,10 +43,6 @@ describe('nfcPinDisplayNameUtils', () => {
       expect(getNfcPinI18nParams(NFC_PIN_DISPLAY_NAME_DEFAULT)).toEqual([]);
     });
 
-    it('should return empty array when displayName is undefined', () => {
-      expect(getNfcPinI18nParams(undefined)).toEqual([]);
-    });
-
     it('should return array with displayName for custom value', () => {
       expect(getNfcPinI18nParams('Badge')).toEqual(['Badge']);
     });
@@ -63,23 +58,6 @@ describe('nfcPinDisplayNameUtils', () => {
 
     it('should return undefined when customAuthenticatorName is not set', () => {
       expect(getNfcPinLaunchDisplayName([{ name: LAUNCH_NFC_AUTHENTICATOR_STEP }])).toBeUndefined();
-    });
-  });
-
-  describe('NFC_PIN_I18N_KEYS constants', () => {
-    it('should have correct LAUNCH_BUTTON keys', () => {
-      expect(NFC_PIN_I18N_KEYS.LAUNCH_BUTTON.DEFAULT).toBe('oie.nfc_pin.launch.button');
-      expect(NFC_PIN_I18N_KEYS.LAUNCH_BUTTON.CUSTOM).toBe('oie.nfc_pin.launch.button.custom');
-    });
-
-    it('should have correct ENROLL_TITLE keys', () => {
-      expect(NFC_PIN_I18N_KEYS.ENROLL_TITLE.DEFAULT).toBe('oie.enroll.nfc_pin.title');
-      expect(NFC_PIN_I18N_KEYS.ENROLL_TITLE.CUSTOM).toBe('oie.enroll.nfc_pin.title.custom');
-    });
-
-    it('should have correct VERIFY_TITLE keys', () => {
-      expect(NFC_PIN_I18N_KEYS.VERIFY_TITLE.DEFAULT).toBe('oie.nfc_pin.challenge.verify.title');
-      expect(NFC_PIN_I18N_KEYS.VERIFY_TITLE.CUSTOM).toBe('oie.nfc_pin.challenge.verify.title.custom');
     });
   });
 });

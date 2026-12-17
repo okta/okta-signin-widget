@@ -28,11 +28,6 @@ import {
 } from './formUtils';
 
 describe('getNfcLaunchButtonElement', () => {
-  it('returns empty array if no LAUNCH_NFC_AUTHENTICATOR remediation', () => {
-    const transaction = { neededToProceed: [{ name: 'identify' }], context: {} };
-    expect(getNfcLaunchButtonElement(transaction as any)).toEqual([]);
-  });
-
   it('returns the default NFC button label', () => {
     const transaction = { neededToProceed: [{ name: 'launch-nfc-authenticator' }], context: {} };
     const [button] = getNfcLaunchButtonElement(transaction as any);

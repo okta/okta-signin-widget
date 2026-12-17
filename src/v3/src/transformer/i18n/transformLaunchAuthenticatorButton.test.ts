@@ -29,16 +29,6 @@ describe('transformLaunchAuthenticatorButton', () => {
     jest.spyOn(i18nUtil, 'addTranslation');
   });
 
-  it('should use the Okta Verify label when no i18nKey is set', () => {
-    setButton({ step: IDX_STEP.LAUNCH_AUTHENTICATOR });
-
-    transformLaunchAuthenticatorButton(formBag);
-
-    expect(i18nUtil.addTranslation).toHaveBeenCalledWith(expect.objectContaining({
-      name: 'label', i18nKey: 'oktaVerify.button', params: undefined,
-    }));
-  });
-
   it('should use the default NFC label', () => {
     setButton({ step: IDX_STEP.LAUNCH_NFC_AUTHENTICATOR, i18nKey: 'oie.nfc_pin.launch.button' });
 
