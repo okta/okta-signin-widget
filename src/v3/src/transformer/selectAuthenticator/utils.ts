@@ -298,6 +298,10 @@ const getAuthenticatorDescription = (
     return loc('oie.webauthn.description', 'login');
   }
 
+  if (isEnroll && authenticatorKey === AUTHENTICATOR_KEY.NFC_PIN && option.relatesTo?.description) {
+    return option.relatesTo.description;
+  }
+
   if (isEnroll) {
     return loc(AUTHENTICATOR_ENROLLMENT_DESCR_KEY_MAP[authenticatorKey], 'login', descrParams);
   }

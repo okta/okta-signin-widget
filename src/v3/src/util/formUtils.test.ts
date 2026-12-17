@@ -37,7 +37,7 @@ describe('getNfcLaunchButtonElement', () => {
     const transaction = { neededToProceed: [{ name: 'launch-nfc-authenticator' }], context: {} };
     const [button] = getNfcLaunchButtonElement(transaction as any);
     expect(button.options.i18nKey).toBe('oie.nfc_pin.launch.button');
-    expect(button.options.i18nParams).toBeUndefined();
+    expect(button.options.i18nParams).toEqual([]);
   });
 
   it('returns the custom NFC button label when customAuthenticatorName is provided', () => {

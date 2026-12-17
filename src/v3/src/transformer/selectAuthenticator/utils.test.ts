@@ -770,6 +770,29 @@ describe('Select Authenticator Utility Tests', () => {
         .toBe(AUTHENTICATOR_ENROLLMENT_DESCR_KEY_MAP[AUTHENTICATOR_KEY.ON_PREM]);
     });
 
+    it.each([
+      ['no custom description is set', undefined, 'oie.nfc_pin.authenticator.description'],
+      ['a custom description is set', 'Tap your badge', 'Tap your badge'],
+    ])('should use the right NFC description when %s', (_, description, expectedDescription) => {
+      const options: IdxOption[] = [{
+        label: 'Badge',
+        value: [{ name: 'methodType', value: AUTHENTICATOR_KEY.NFC_PIN }],
+        relatesTo: {
+          id: '',
+          type: '',
+          methods: [{ type: '' }],
+          displayName: 'Badge',
+          key: AUTHENTICATOR_KEY.NFC_PIN,
+          ...(description !== undefined && { description }),
+        },
+      }];
+      const authenticatorOptionValues = getAuthenticatorEnrollButtonElements(options, stepName);
+
+      expect(authenticatorOptionValues.length).toBe(1);
+      expect(authenticatorOptionValues[0].label).toBe('Badge');
+      expect(authenticatorOptionValues[0].options.description).toBe(expectedDescription);
+    });
+
     it('should return formatted Okta Verify method type options '
       + 'when raw options are provided', () => {
       const options: IdxOption[] = [{

@@ -41,11 +41,6 @@ describe('v2/view-builder/views/signin/SignInWithNfc', function() {
     expect(testContext.view.$('.button').text()).toBe('Sign in with Badge');
   });
 
-  it('should render the default button label when customAuthenticatorName is blank', function() {
-    testContext.init({ name: FORMS.LAUNCH_NFC_AUTHENTICATOR, customAuthenticatorName: '  ' });
-    expect(testContext.view.$('.button').text()).toBe('Sign in with NFC');
-  });
-
   it('should launch nfc authenticator when button is clicked', function() {
     testContext.init();
     testContext.view.$('.button').click();

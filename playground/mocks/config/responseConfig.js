@@ -1340,6 +1340,7 @@ const nfcPinEnroll = {
   ],
   '/idp/idx/introspect': [
     'authenticator-enroll-password',
+    // 'authenticator-enroll-nfc-pin-custom',  // Custom NFC name + description
     // 'authenticator-enroll-nfc-pin-device-challenge',  // Start directly at enroll-poll (OV launched)
     // 'authenticator-enroll-nfc-pin-pin-creation',  // Start directly at PIN creation
   ],
@@ -1373,6 +1374,8 @@ const nfcPinVerify = {
   '/idp/idx/introspect': [
     'authenticator-verification-nfc-pin', // Go directly to card verified → PIN entry (challenge-authenticator)
     // 'authenticator-verification-nfc-pin-device-challenge',  // Go directly to NFC device challenge (challenge-poll)
+    // 'identify-with-nfc-launch-authenticator',
+    // 'identify-with-nfc-launch-authenticator-custom-name',  // Custom NFC name
   ],
   '/idp/idx/identify': [
     'authenticator-verification-nfc-pin-device-challenge',

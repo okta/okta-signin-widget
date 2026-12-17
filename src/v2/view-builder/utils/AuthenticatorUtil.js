@@ -70,6 +70,14 @@ const getWebAuthnDescriptionConfig = (authenticator, displayName, isVerifyAuthen
   return loc(descriptionKey, 'login', params);
 };
 
+const getNfcPinDescriptionConfig = (authenticator, isVerifyAuthenticator) => {
+  if (isVerifyAuthenticator) {
+    return loc('oie.nfc_pin.verify.description', 'login');
+  }
+
+  return authenticator.relatesTo?.description || loc('oie.nfc_pin.authenticator.description', 'login');
+};
+
 /**
  * Returns the description to display in the additional instructions if present
  * @param {Object} currentViewState - The current view state (remediation object)
@@ -349,9 +357,7 @@ const getAuthenticatorData = function(authenticator, isVerifyAuthenticator) {
   }
 
   case AUTHENTICATOR_KEY.NFC_PIN: {Object.assign(authenticatorData, {
-    description: isVerifyAuthenticator
-      ? loc('oie.nfc_pin.verify.description', 'login')
-      : loc('oie.nfc_pin.authenticator.description', 'login'),
+    description: getNfcPinDescriptionConfig(authenticator, isVerifyAuthenticator),
     iconClassName: 'mfa-nfc-pin',
     buttonDataSeAttr: getButtonDataSeAttr(authenticator),
     ariaLabel: isVerifyAuthenticator

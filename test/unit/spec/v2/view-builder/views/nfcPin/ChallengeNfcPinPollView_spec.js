@@ -12,9 +12,9 @@ describe('v2/view-builder/views/nfcPin/ChallengeNfcPinPollView', function() {
   beforeEach(function() {
     testContext = {};
     testContext.init = (response = NfcPinDeviceChallengeResponse) => {
-      const currentAuthenticatorEnrollment = response.currentAuthenticatorEnrollment.value;
+      const currentAuthenticator = response.currentAuthenticator.value;
       const appState = new AppState({
-        currentAuthenticatorEnrollment,
+        currentAuthenticator,
         authenticatorEnrollments: response.authenticatorEnrollments?.value || [],
         app: response.app?.value || {},
       }, {});
@@ -28,7 +28,7 @@ describe('v2/view-builder/views/nfcPin/ChallengeNfcPinPollView', function() {
       const settings = new Settings({ baseUrl: 'http://localhost:3000' });
       const currentViewState = {
         name: 'challenge-poll',
-        relatesTo: { value: currentAuthenticatorEnrollment },
+        relatesTo: { value: currentAuthenticator },
         refresh: 4000,
       };
 
@@ -84,7 +84,7 @@ describe('v2/view-builder/views/nfcPin/ChallengeNfcPinPollView', function() {
     ['UNIVERSAL_LINK', false],
   ])('opens a %s challenge with a top-level redirect instead of a hidden iframe', function(challengeMethod, isAppLink) {
     const response = JSON.parse(JSON.stringify(NfcPinDeviceChallengeAppLinkResponse));
-    response.currentAuthenticatorEnrollment.value.contextualData.challenge.value.challengeMethod = challengeMethod;
+    response.currentAuthenticator.value.contextualData.challenge.value.challengeMethod = challengeMethod;
     jest.spyOn(Util, 'redirect').mockImplementation(() => {});
     testContext.init(response);
     expect(testContext.view.$('#custom-uri-container').length).toBe(0);
@@ -92,7 +92,7 @@ describe('v2/view-builder/views/nfcPin/ChallengeNfcPinPollView', function() {
     testContext.view.$('#launch-ov').click();
 
     expect(Util.redirect).toHaveBeenCalledWith(
-      response.currentAuthenticatorEnrollment.value.contextualData.challenge.value.href,
+      response.currentAuthenticator.value.contextualData.challenge.value.href,
       window,
       isAppLink,
     );
