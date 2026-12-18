@@ -526,8 +526,9 @@ const formatAuthenticatorOptions = (
         type: 'AuthenticatorButton',
         label: getAuthenticatorLabel(option, authenticatorKey),
         id: `auth_btn_${authenticatorKey}_${enrollmentId || id}`,
-        noTranslate: (!isEnroll && AUTHENTICATORS_WITH_NO_TRANSLATE_CLASS.includes(authenticatorKey))
-          || (authenticatorKey === AUTHENTICATOR_KEY.NFC_PIN && !!option.relatesTo?.description),
+        noTranslate: (
+          !isEnroll && AUTHENTICATORS_WITH_NO_TRANSLATE_CLASS.includes(authenticatorKey)
+        ) || (authenticatorKey === AUTHENTICATOR_KEY.NFC_PIN && !!option.relatesTo?.description),
         dir: !isEnroll && AUTHENTICATORS_WITH_LTR_DESCRIPTION.includes(authenticatorKey) ? 'ltr' : undefined,
         options: {
           type: ButtonType.BUTTON,
