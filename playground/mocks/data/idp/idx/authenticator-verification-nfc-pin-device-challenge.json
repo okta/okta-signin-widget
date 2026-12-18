@@ -12,7 +12,7 @@
         ],
         "name": "challenge-poll",
         "relatesTo": [
-          "$.currentAuthenticatorEnrollment"
+          "$.currentAuthenticator"
         ],
         "href": "http://localhost:3000/idp/idx/authenticators/poll",
         "method": "POST",
@@ -62,7 +62,7 @@
                     ]
                   }
                 },
-                "relatesTo": "$.authenticatorEnrollments.value[0]"
+                "relatesTo": "$.authenticators.value[0]"
               },
               {
                 "label": "Password",
@@ -100,7 +100,7 @@
       }
     ]
   },
-  "currentAuthenticatorEnrollment": {
+  "currentAuthenticator": {
     "type": "object",
     "value": {
       "recover": {
@@ -134,7 +134,7 @@
       },
       "type": "proximity",
       "key": "nfc_pin",
-      "id": "npc25ydixNVTHeaHB0g5",
+      "id": "aut1x087Op592Np950g5",
       "displayName": "NFC",
       "methods": [
         {

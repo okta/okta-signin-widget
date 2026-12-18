@@ -5,6 +5,7 @@ import $sandbox from 'sandbox';
 import Util from 'util/Util';
 import NfcPinEnrollDeviceChallengeResponse from '../../../../../../../playground/mocks/data/idp/idx/authenticator-enroll-nfc-pin-device-challenge.json';
 import NfcPinEnrollDeviceChallengeAppLinkResponse from '../../../../../../../playground/mocks/data/idp/idx/authenticator-enroll-nfc-pin-device-challenge-app-link.json';
+import NfcPinEnrollDeviceChallengeCustomResponse from '../../../../../../../playground/mocks/data/idp/idx/authenticator-enroll-nfc-pin-device-challenge-custom.json';
 
 describe('v2/view-builder/views/nfcPin/EnrollNfcPinPollView', function() {
   let testContext;
@@ -50,6 +51,20 @@ describe('v2/view-builder/views/nfcPin/EnrollNfcPinPollView', function() {
   it('renders NFC intermediate screen with "Set up NFC" title', function() {
     testContext.init();
     expect(testContext.view.$('.okta-form-title').text()).toContain('Set up NFC');
+  });
+
+  it('renders the custom title and additional instructions', function() {
+    testContext.init(NfcPinEnrollDeviceChallengeCustomResponse);
+    expect(testContext.view.$('.okta-form-title').text()).toContain('Set up Custom Name 3');
+    expect(testContext.view.$('.additional-instructions-title').text())
+      .toBe('Additional instructions from your administrator:');
+    expect(testContext.view.$('.additional-instructions-callout').text()).toContain('Custom description goes here');
+    expect(testContext.view.$('.additional-instructions-callout').hasClass('no-translate')).toBe(true);
+  });
+
+  it('does not render additional instructions without a custom description', function() {
+    testContext.init();
+    expect(testContext.view.$('.nfc-pin-additional-instructions').length).toBe(0);
   });
 
   it('shows NFC enrollment description', function() {

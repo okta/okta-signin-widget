@@ -298,6 +298,10 @@ const getAuthenticatorDescription = (
     return loc('oie.webauthn.description', 'login');
   }
 
+  if (isEnroll && authenticatorKey === AUTHENTICATOR_KEY.NFC_PIN && option.relatesTo?.description) {
+    return option.relatesTo.description;
+  }
+
   if (isEnroll) {
     return loc(AUTHENTICATOR_ENROLLMENT_DESCR_KEY_MAP[authenticatorKey], 'login', descrParams);
   }
@@ -310,7 +314,7 @@ const getAuthenticatorDescription = (
     case AUTHENTICATOR_KEY.OV:
       return option.label;
     case AUTHENTICATOR_KEY.NFC_PIN:
-      return loc('oie.nfc_pin.verify.description', 'login');
+      return option.relatesTo?.description || loc('oie.nfc_pin.verify.description', 'login');
     default:
       return undefined;
   }
@@ -522,7 +526,9 @@ const formatAuthenticatorOptions = (
         type: 'AuthenticatorButton',
         label: getAuthenticatorLabel(option, authenticatorKey),
         id: `auth_btn_${authenticatorKey}_${enrollmentId || id}`,
-        noTranslate: !isEnroll && AUTHENTICATORS_WITH_NO_TRANSLATE_CLASS.includes(authenticatorKey),
+        noTranslate: (
+          !isEnroll && AUTHENTICATORS_WITH_NO_TRANSLATE_CLASS.includes(authenticatorKey)
+        ) || (authenticatorKey === AUTHENTICATOR_KEY.NFC_PIN && !!option.relatesTo?.description),
         dir: !isEnroll && AUTHENTICATORS_WITH_LTR_DESCRIPTION.includes(authenticatorKey) ? 'ltr' : undefined,
         options: {
           type: ButtonType.BUTTON,

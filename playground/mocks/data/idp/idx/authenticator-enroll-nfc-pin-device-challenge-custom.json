@@ -1,0 +1,235 @@
+{
+  "version": "1.0.0",
+  "stateHandle": "02.id.GbemJn1lKWO5u5vQm-kTRR4rAOJBH2dy0wJLCdmj",
+  "expiresAt": "2026-12-17T22:17:04.000Z",
+  "intent": "CREDENTIAL_ENROLLMENT",
+  "remediation": {
+    "type": "array",
+    "value": [
+      {
+        "rel": [
+          "create-form"
+        ],
+        "name": "enroll-poll",
+        "href": "http://localhost:3000/idp/idx/authenticators/poll",
+        "method": "POST",
+        "produces": "application/ion+json; okta-version=1.0.0",
+        "refresh": 4000,
+        "value": [
+          {
+            "name": "stateHandle",
+            "required": true,
+            "value": "02.id.GbemJn1lKWO5u5vQm-kTRR4rAOJBH2dy0wJLCdmj",
+            "visible": false,
+            "mutable": false
+          }
+        ],
+        "accepts": "application/json; okta-version=1.0.0"
+      },
+      {
+        "rel": [
+          "create-form"
+        ],
+        "name": "select-authenticator-enroll",
+        "href": "http://localhost:3000/idp/idx/credential/enroll",
+        "method": "POST",
+        "produces": "application/ion+json; okta-version=1.0.0",
+        "value": [
+          {
+            "name": "authenticator",
+            "type": "object",
+            "options": [
+              {
+                "label": "Custom Name 3",
+                "value": {
+                  "form": {
+                    "value": [
+                      {
+                        "name": "id",
+                        "required": true,
+                        "value": "aut1x087Op592Np950g5",
+                        "mutable": false
+                      },
+                      {
+                        "name": "methodType",
+                        "required": false,
+                        "value": "nfc_pin",
+                        "mutable": false
+                      }
+                    ]
+                  }
+                },
+                "relatesTo": "$.authenticators.value[0]"
+              }
+            ]
+          },
+          {
+            "name": "stateHandle",
+            "required": true,
+            "value": "02.id.GbemJn1lKWO5u5vQm-kTRR4rAOJBH2dy0wJLCdmj",
+            "visible": false,
+            "mutable": false
+          }
+        ],
+        "accepts": "application/json; okta-version=1.0.0"
+      }
+    ]
+  },
+  "currentAuthenticator": {
+    "type": "object",
+    "value": {
+      "cancel": {
+        "rel": [
+          "create-form"
+        ],
+        "name": "cancel-polling",
+        "href": "http://localhost:3000/idp/idx/authenticators/poll/cancel",
+        "method": "POST",
+        "produces": "application/ion+json; okta-version=1.0.0",
+        "value": [
+          {
+            "name": "stateHandle",
+            "required": true,
+            "value": "02.id.GbemJn1lKWO5u5vQm-kTRR4rAOJBH2dy0wJLCdmj",
+            "visible": false,
+            "mutable": false
+          }
+        ],
+        "accepts": "application/json; okta-version=1.0.0"
+      },
+      "contextualData": {
+        "setupNfcUrl": "com-okta-authenticator:/actions/enroll?authenticator_key=nfc&nonce=6050ce0e-0643-4353-9f65-0981837657e9&command_uri=http%3A%2F%2Flocalhost%3A3000%2Fidp%2Fauthenticators%2Fnfc%2Fnext-commands%3FtransactionId%3DftK8azJCfmMiintWS9IbnrrZUeHFBkJpnT",
+        "challenge": {
+          "type": "object",
+          "value": {
+            "challengeMethod": "CUSTOM_URI",
+            "challengeRequest": "mock-nfc-challenge-request"
+          }
+        }
+      },
+      "type": "proximity",
+      "key": "nfc_pin",
+      "id": "aut1x087Op592Np950g5",
+      "displayName": "Custom Name 3",
+      "description": "Custom description goes here",
+      "deviceKnown": true,
+      "methods": [
+        {
+          "type": "nfc_pin",
+          "phishingResistantCapable": false
+        }
+      ]
+    }
+  },
+  "authenticators": {
+    "type": "array",
+    "value": [
+      {
+        "type": "proximity",
+        "key": "nfc_pin",
+        "id": "aut1x087Op592Np950g5",
+        "displayName": "Custom Name 3",
+        "description": "Custom description goes here",
+        "deviceKnown": true,
+        "methods": [
+          {
+            "type": "nfc_pin",
+            "phishingResistantCapable": false
+          }
+        ],
+        "allowedFor": "none"
+      }
+    ]
+  },
+  "authenticatorEnrollments": {
+    "type": "array",
+    "value": [
+      {
+        "type": "email",
+        "key": "okta_email",
+        "id": "eae23e200Mnag5rej0g5",
+        "displayName": "Email",
+        "methods": [
+          {
+            "type": "email"
+          }
+        ]
+      },
+      {
+        "type": "password",
+        "key": "okta_password",
+        "id": "laemk99p7eSkcTWlu0g3",
+        "displayName": "Password",
+        "methods": [
+          {
+            "type": "password"
+          }
+        ]
+      }
+    ]
+  },
+  "enrollmentAuthenticator": {
+    "type": "object",
+    "value": {
+      "type": "proximity",
+      "key": "nfc_pin",
+      "id": "aut1x087Op592Np950g5",
+      "displayName": "Custom Name 3",
+      "description": "Custom description goes here",
+      "methods": [
+        {
+          "type": "nfc_pin",
+          "phishingResistantCapable": false
+        }
+      ]
+    }
+  },
+  "user": {
+    "type": "object",
+    "value": {
+      "id": "00u23e1yHPF95Gz4b0g5",
+      "identifier": "testuser@example.com",
+      "profile": {
+        "firstName": "Test",
+        "lastName": "User",
+        "timeZone": "America/Los_Angeles",
+        "locale": "en_US",
+        "email": "t***r@example.com"
+      }
+    }
+  },
+  "cancel": {
+    "rel": [
+      "create-form"
+    ],
+    "name": "cancel",
+    "href": "http://localhost:3000/idp/idx/cancel",
+    "method": "POST",
+    "produces": "application/ion+json; okta-version=1.0.0",
+    "value": [
+      {
+        "name": "stateHandle",
+        "required": true,
+        "value": "02.id.GbemJn1lKWO5u5vQm-kTRR4rAOJBH2dy0wJLCdmj",
+        "visible": false,
+        "mutable": false
+      }
+    ],
+    "accepts": "application/json; okta-version=1.0.0"
+  },
+  "app": {
+    "type": "object",
+    "value": {
+      "name": "okta_enduser",
+      "label": "Okta Dashboard",
+      "id": "0oa1vg42HZCWu7jdT0g5"
+    }
+  },
+  "authentication": {
+    "type": "object",
+    "value": {
+      "protocol": "URL",
+      "request": {}
+    }
+  }
+}
