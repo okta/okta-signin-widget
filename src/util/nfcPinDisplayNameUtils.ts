@@ -41,7 +41,7 @@ export const NFC_PIN_I18N_KEYS: NfcPinI18nKeys = {
   },
 };
 
-export const isCustomNfcPinDisplayName = (displayName?: string): boolean => {
+export const isCustomNfcPinDisplayName = (displayName?: string): displayName is string => {
   return Boolean(displayName && displayName !== NFC_PIN_DISPLAY_NAME_DEFAULT);
 };
 
@@ -49,12 +49,9 @@ export const getNfcPinI18nKey = (keyMap: VariantKeyMap, displayName?: string): s
   return isCustomNfcPinDisplayName(displayName) ? keyMap.CUSTOM : keyMap.DEFAULT;
 };
 
-export const getNfcPinI18nParams = (displayName?: string): string[] => {
-  if (isCustomNfcPinDisplayName(displayName) && displayName) {
-    return [displayName];
-  }
-  return [];
-};
+export const getNfcPinI18nParams = (displayName?: string): string[] => (
+  isCustomNfcPinDisplayName(displayName) ? [displayName] : []
+);
 
 // The identify page has no authenticator object, so the name comes from the remediation
 export const getNfcPinLaunchDisplayName = (

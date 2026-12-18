@@ -26,10 +26,6 @@ describe('v2/view-builder/views/signin/SignInWithNfc', function() {
       testContext.view.render();
     };
   });
-  afterEach(function() {
-    jest.resetAllMocks();
-  });
-
   it('should render the default button label', function() {
     testContext.init();
     expect(testContext.view.$('.button').text()).toBe('Sign in with NFC');
