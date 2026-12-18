@@ -15,7 +15,7 @@ export default View.extend({
       this.add(
         createCallout({
           subtitle: description,
-          className: 'additional-instructions-callout',
+          className: 'additional-instructions-callout no-translate',
         })
       );
     }

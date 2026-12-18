@@ -118,6 +118,7 @@ const transformDeviceChallengePoll: IdxStepTransformer = ({ formBag, transaction
     } as DescriptionElement,
     {
       type: 'InfoBox',
+      noTranslate: true,
       options: {
         message: {
           class: 'INFO',

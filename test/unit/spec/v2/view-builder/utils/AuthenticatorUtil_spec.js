@@ -294,6 +294,7 @@ describe('v2/utils/AuthenticatorUtil', function() {
         };
         const data = getAuthenticatorDataForEnroll(authenticator);
         expect(data.description).toBe('Add your NFC device and create a PIN.');
+        expect(data.noTranslateClassName).toBe('');
         expect(data.iconClassName).toBe('mfa-nfc-pin');
         expect(data.ariaLabel).toBe('Set up NFC.');
       });
@@ -309,6 +310,7 @@ describe('v2/utils/AuthenticatorUtil', function() {
         };
         const data = getAuthenticatorDataForEnroll(authenticator);
         expect(data.description).toBe('Tap your badge');
+        expect(data.noTranslateClassName).toBe('no-translate');
         expect(data.ariaLabel).toBe('Set up Badge.');
       });
     });
@@ -324,6 +326,7 @@ describe('v2/utils/AuthenticatorUtil', function() {
         };
         const data = getAuthenticatorDataForVerification(authenticator);
         expect(data.description).toBe('Tap your NFC device and enter your PIN');
+        expect(data.noTranslateClassName).toBe('');
         expect(data.ariaLabel).toBe('Select NFC.');
       });
 
@@ -338,6 +341,7 @@ describe('v2/utils/AuthenticatorUtil', function() {
         };
         const data = getAuthenticatorDataForVerification(authenticator);
         expect(data.description).toBe('Tap your badge');
+        expect(data.noTranslateClassName).toBe('no-translate');
         expect(data.ariaLabel).toBe('Select Badge.');
       });
     });

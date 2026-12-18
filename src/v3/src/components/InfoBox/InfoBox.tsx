@@ -32,6 +32,7 @@ const InfoBox: UISchemaElementComponent<{
   } = useWidgetContext();
 
   const {
+    noTranslate,
     options: {
       message,
       class: messageClass,
@@ -45,6 +46,7 @@ const InfoBox: UISchemaElementComponent<{
     <Box
       width={1}
       data-se={`infobox-${messageClass.toLowerCase()}`}
+      translate={noTranslate ? 'no' : undefined}
     >
       <Callout
         severity={MessageTypeVariant[messageClass as MessageType] ?? MessageTypeVariant.INFO}

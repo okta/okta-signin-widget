@@ -427,9 +427,9 @@ describe('Select Authenticator Utility Tests', () => {
     });
 
     it.each([
-      ['no custom description is set', undefined, 'oie.nfc_pin.verify.description'],
-      ['a custom description is set', 'Tap your badge', 'Tap your badge'],
-    ])('should use the right NFC description when %s', (_, description, expectedDescription) => {
+      ['no custom description is set', undefined, 'oie.nfc_pin.verify.description', false],
+      ['a custom description is set', 'Tap your badge', 'Tap your badge', true],
+    ])('should use the right NFC description when %s', (_, description, expectedDescription, noTranslate) => {
       const options: IdxOption[] = [{
         label: 'Badge',
         value: [{ name: 'methodType', value: AUTHENTICATOR_KEY.NFC_PIN }],
@@ -447,6 +447,7 @@ describe('Select Authenticator Utility Tests', () => {
       expect(authenticatorOptionValues.length).toBe(1);
       expect(authenticatorOptionValues[0].label).toBe('Badge');
       expect(authenticatorOptionValues[0].options.description).toBe(expectedDescription);
+      expect(authenticatorOptionValues[0].noTranslate).toBe(noTranslate);
     });
 
     it('should only create one webauthn and custom_app Authenticator buttons when duplicate options exists in IDX response', () => {
@@ -794,9 +795,9 @@ describe('Select Authenticator Utility Tests', () => {
     });
 
     it.each([
-      ['no custom description is set', undefined, 'oie.nfc_pin.authenticator.description'],
-      ['a custom description is set', 'Tap your badge', 'Tap your badge'],
-    ])('should use the right NFC description when %s', (_, description, expectedDescription) => {
+      ['no custom description is set', undefined, 'oie.nfc_pin.authenticator.description', false],
+      ['a custom description is set', 'Tap your badge', 'Tap your badge', true],
+    ])('should use the right NFC description when %s', (_, description, expectedDescription, noTranslate) => {
       const options: IdxOption[] = [{
         label: 'Badge',
         value: [{ name: 'methodType', value: AUTHENTICATOR_KEY.NFC_PIN }],
@@ -814,6 +815,7 @@ describe('Select Authenticator Utility Tests', () => {
       expect(authenticatorOptionValues.length).toBe(1);
       expect(authenticatorOptionValues[0].label).toBe('Badge');
       expect(authenticatorOptionValues[0].options.description).toBe(expectedDescription);
+      expect(authenticatorOptionValues[0].noTranslate).toBe(noTranslate);
     });
 
     it('should return formatted Okta Verify method type options '

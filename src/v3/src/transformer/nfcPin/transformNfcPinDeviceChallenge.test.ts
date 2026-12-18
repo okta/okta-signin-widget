@@ -86,6 +86,7 @@ describe('transformNfcPinDeviceChallenge', () => {
       .toBe('<strong>oie.nfc_pin.instructions.additional</strong>');
     const infoBox = result.uischema.elements[3] as InfoboxElement;
     expect(infoBox.type).toBe('InfoBox');
+    expect(infoBox.noTranslate).toBe(true);
     expect(infoBox.options.message).toEqual({ class: 'INFO', message: 'Custom description goes here' });
     expect(result.uischema.elements[4].type).toBe('OpenOktaVerifyFPButton');
   });

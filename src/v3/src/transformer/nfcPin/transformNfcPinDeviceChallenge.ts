@@ -126,6 +126,7 @@ export const transformNfcPinDeviceChallenge: IdxStepTransformer = (params) => {
     } as DescriptionElement,
     {
       type: 'InfoBox',
+      noTranslate: true,
       options: {
         message: {
           class: 'INFO',

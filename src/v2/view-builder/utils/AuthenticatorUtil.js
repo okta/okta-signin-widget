@@ -358,6 +358,7 @@ const getAuthenticatorData = function(authenticator, isVerifyAuthenticator) {
 
   case AUTHENTICATOR_KEY.NFC_PIN: {Object.assign(authenticatorData, {
     description: getNfcPinDescriptionConfig(authenticator, isVerifyAuthenticator),
+    noTranslateClassName: authenticator.relatesTo?.description ? 'no-translate' : '',
     iconClassName: 'mfa-nfc-pin',
     buttonDataSeAttr: getButtonDataSeAttr(authenticator),
     ariaLabel: isVerifyAuthenticator

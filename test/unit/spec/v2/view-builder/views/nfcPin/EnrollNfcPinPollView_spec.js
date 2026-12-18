@@ -59,6 +59,7 @@ describe('v2/view-builder/views/nfcPin/EnrollNfcPinPollView', function() {
     expect(testContext.view.$('.additional-instructions-title').text())
       .toBe('Additional instructions from your administrator:');
     expect(testContext.view.$('.additional-instructions-callout').text()).toContain('Custom description goes here');
+    expect(testContext.view.$('.additional-instructions-callout').hasClass('no-translate')).toBe(true);
   });
 
   it('does not render additional instructions without a custom description', function() {
