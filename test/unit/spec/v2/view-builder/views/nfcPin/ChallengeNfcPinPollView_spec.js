@@ -5,6 +5,7 @@ import $sandbox from 'sandbox';
 import Util from 'util/Util';
 import NfcPinDeviceChallengeResponse from '../../../../../../../playground/mocks/data/idp/idx/authenticator-verification-nfc-pin-device-challenge.json';
 import NfcPinDeviceChallengeAppLinkResponse from '../../../../../../../playground/mocks/data/idp/idx/authenticator-verification-nfc-pin-device-challenge-app-link.json';
+import NfcPinDeviceChallengeCustomResponse from '../../../../../../../playground/mocks/data/idp/idx/authenticator-verification-nfc-pin-device-challenge-custom.json';
 
 describe('v2/view-builder/views/nfcPin/ChallengeNfcPinPollView', function() {
   let testContext;
@@ -12,9 +13,9 @@ describe('v2/view-builder/views/nfcPin/ChallengeNfcPinPollView', function() {
   beforeEach(function() {
     testContext = {};
     testContext.init = (response = NfcPinDeviceChallengeResponse) => {
-      const currentAuthenticatorEnrollment = response.currentAuthenticatorEnrollment.value;
+      const currentAuthenticator = response.currentAuthenticator.value;
       const appState = new AppState({
-        currentAuthenticatorEnrollment,
+        currentAuthenticator,
         authenticatorEnrollments: response.authenticatorEnrollments?.value || [],
         app: response.app?.value || {},
       }, {});
@@ -28,7 +29,7 @@ describe('v2/view-builder/views/nfcPin/ChallengeNfcPinPollView', function() {
       const settings = new Settings({ baseUrl: 'http://localhost:3000' });
       const currentViewState = {
         name: 'challenge-poll',
-        relatesTo: { value: currentAuthenticatorEnrollment },
+        relatesTo: { value: currentAuthenticator },
         refresh: 4000,
       };
 
@@ -50,6 +51,20 @@ describe('v2/view-builder/views/nfcPin/ChallengeNfcPinPollView', function() {
   it('renders NFC intermediate screen with "Verify with NFC" title', function() {
     testContext.init();
     expect(testContext.view.$('.okta-form-title').text()).toContain('Verify with NFC');
+  });
+
+  it('renders the custom title and additional instructions', function() {
+    testContext.init(NfcPinDeviceChallengeCustomResponse);
+    expect(testContext.view.$('.okta-form-title').text()).toContain('Verify with Custom Name 3');
+    expect(testContext.view.$('.additional-instructions-title').text())
+      .toBe('Additional instructions from your administrator:');
+    expect(testContext.view.$('.additional-instructions-callout').text()).toContain('Custom description goes here');
+    expect(testContext.view.$('.additional-instructions-callout').hasClass('no-translate')).toBe(true);
+  });
+
+  it('does not render additional instructions without a custom description', function() {
+    testContext.init();
+    expect(testContext.view.$('.nfc-pin-additional-instructions').length).toBe(0);
   });
 
   it('shows NFC-specific description', function() {
@@ -84,7 +99,7 @@ describe('v2/view-builder/views/nfcPin/ChallengeNfcPinPollView', function() {
     ['UNIVERSAL_LINK', false],
   ])('opens a %s challenge with a top-level redirect instead of a hidden iframe', function(challengeMethod, isAppLink) {
     const response = JSON.parse(JSON.stringify(NfcPinDeviceChallengeAppLinkResponse));
-    response.currentAuthenticatorEnrollment.value.contextualData.challenge.value.challengeMethod = challengeMethod;
+    response.currentAuthenticator.value.contextualData.challenge.value.challengeMethod = challengeMethod;
     jest.spyOn(Util, 'redirect').mockImplementation(() => {});
     testContext.init(response);
     expect(testContext.view.$('#custom-uri-container').length).toBe(0);
@@ -92,7 +107,7 @@ describe('v2/view-builder/views/nfcPin/ChallengeNfcPinPollView', function() {
     testContext.view.$('#launch-ov').click();
 
     expect(Util.redirect).toHaveBeenCalledWith(
-      response.currentAuthenticatorEnrollment.value.contextualData.challenge.value.href,
+      response.currentAuthenticator.value.contextualData.challenge.value.href,
       window,
       isAppLink,
     );

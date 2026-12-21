@@ -10,10 +10,16 @@
  * See the License for the specific language governing permissions and limitations under the License.
  */
 
+import {
+  getNfcPinI18nKey,
+  getNfcPinI18nParams,
+  NFC_PIN_I18N_KEYS,
+} from '../../../../util/nfcPinDisplayNameUtils';
 import { CHALLENGE_METHOD, IDX_STEP } from '../../constants';
 import {
   DescriptionElement,
   IdxStepTransformer,
+  InfoboxElement,
   IWidgetContext,
   LinkElement,
   OpenOktaVerifyFPButtonElement,
@@ -41,10 +47,19 @@ export const transformNfcPinDeviceChallenge: IdxStepTransformer = (params) => {
     return transformOktaVerifyFPLoopbackPoll(params);
   }
 
+  const displayName = transaction.nextStep?.relatesTo?.value?.displayName;
+  const description = (transaction.nextStep?.relatesTo?.value as any)?.description;
+
   // NFC-specific intermediate screen
   const titleElement: TitleElement = {
     type: 'Title',
-    options: { content: loc('oie.nfc_pin.challenge.verify.title', 'login') },
+    options: {
+      content: loc(
+        getNfcPinI18nKey(NFC_PIN_I18N_KEYS.VERIFY_TITLE, displayName),
+        'login',
+        getNfcPinI18nParams(displayName),
+      ),
+    },
   };
 
   const descriptionElement: DescriptionElement = {
@@ -102,9 +117,31 @@ export const transformNfcPinDeviceChallenge: IdxStepTransformer = (params) => {
     },
   };
 
+  const additionalInstructionsElements = description ? [
+    {
+      type: 'Description',
+      options: {
+        content: `<strong>${loc('oie.nfc_pin.instructions.additional', 'login')}</strong>`,
+      },
+    } as DescriptionElement,
+    {
+      type: 'InfoBox',
+      noTranslate: true,
+      options: {
+        message: {
+          class: 'INFO',
+          message: description,
+        },
+        class: 'INFO',
+        dataSe: 'additionalInstructionsCallout',
+      },
+    } as InfoboxElement,
+  ] : [];
+
   uischema.elements = [
     titleElement,
     descriptionElement,
+    ...additionalInstructionsElements,
     openOktaVerifyButton,
     ...(selectLink ? [selectLink] : []),
     cancelLink,

@@ -6,6 +6,8 @@ import { BaseFooter, BaseOktaVerifyChallengeView } from '../../internals';
 import { AUTHENTICATOR_CANCEL_ACTION } from '../../utils/Constants';
 import { getSwitchAuthenticatorLink } from '../../utils/LinksUtil';
 import BaseAuthenticatorView from '../../components/BaseAuthenticatorView';
+import NfcPinCustomInstructionsView from './NfcPinCustomInstructionsView';
+import { getNfcPinI18nKey, getNfcPinI18nParams, NFC_PIN_I18N_KEYS } from 'util/nfcPinDisplayNameUtils';
 
 const isLinkChallenge = (challengeMethod) => (
   [Enums.APP_LINK_CHALLENGE, Enums.UNIVERSAL_LINK_CHALLENGE].includes(challengeMethod)
@@ -27,9 +29,14 @@ const Body = BaseOktaVerifyChallengeView.extend({
 
   doChallenge() {
     const deviceChallenge = this.getDeviceChallengePayload();
+    const { displayName, description } = this.options.appState.get('currentAuthenticator') || {};
 
     // NFC-specific intermediate screen for enrollment
-    this.title = loc('oie.enroll.nfc_pin.title', 'login');
+    this.title = loc(
+      getNfcPinI18nKey(NFC_PIN_I18N_KEYS.ENROLL_TITLE, displayName),
+      'login',
+      getNfcPinI18nParams(displayName),
+    );
 
     this.add(View.extend({
       className: 'skinny-content',
@@ -40,6 +47,13 @@ const Body = BaseOktaVerifyChallengeView.extend({
         description: loc('oie.enroll.nfc_pin.instructions', 'login'),
       }),
     }));
+
+    if (description) {
+      this.add(NfcPinCustomInstructionsView, {
+        selector: '.o-form-fieldset-container',
+        options: { description },
+      });
+    }
 
     // "Open Okta Verify" button as manual fallback
     this.add(createButton({

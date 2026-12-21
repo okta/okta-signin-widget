@@ -16,6 +16,12 @@ import {
 } from '@okta/okta-auth-js';
 
 import IDP from '../../../util/IDP';
+import {
+  getNfcPinI18nKey,
+  getNfcPinI18nParams,
+  getNfcPinLaunchDisplayName,
+  NFC_PIN_I18N_KEYS,
+} from '../../../util/nfcPinDisplayNameUtils';
 import TimeUtil from '../../../util/TimeUtil';
 import Util from '../../../util/Util';
 import {
@@ -217,12 +223,16 @@ export const getNfcLaunchButtonElement = (
     return [];
   }
 
+  const displayName = getNfcPinLaunchDisplayName(remediations);
+  const i18nKey = getNfcPinI18nKey(NFC_PIN_I18N_KEYS.LAUNCH_BUTTON, displayName);
+  const i18nParams = getNfcPinI18nParams(displayName);
   const nfcLaunchButton: LaunchAuthenticatorButtonElement = {
     type: 'LaunchAuthenticatorButton',
-    label: loc('oie.nfc_pin.launch.button', 'login'),
+    label: loc(i18nKey, 'login', i18nParams),
     options: {
       step: IDX_STEP.LAUNCH_NFC_AUTHENTICATOR,
-      i18nKey: 'oie.nfc_pin.launch.button',
+      i18nKey,
+      i18nParams,
       // @ts-expect-error authenticatorChallenge missing from transaction context type
       deviceChallengeUrl: context?.authenticatorChallenge?.value?.href,
       // @ts-expect-error authenticatorChallenge missing from transaction context type

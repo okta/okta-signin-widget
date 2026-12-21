@@ -15,6 +15,7 @@ import { getStubFormBag, getStubTransactionWithNextStep } from 'src/mocks/utils/
 import {
   DescriptionElement,
   FieldElement,
+  InfoboxElement,
   LinkElement,
   OpenOktaVerifyFPButtonElement,
   TitleElement,
@@ -67,6 +68,27 @@ describe('transformNfcPinEnroll', () => {
       const titleEl = result.uischema.elements[0] as TitleElement;
       expect(titleEl.type).toBe('Title');
       expect(titleEl.options.content).toBe('oie.enroll.nfc_pin.title');
+    });
+
+    it('should show the custom title and additional instructions when set', () => {
+      // @ts-expect-error description not on IdxAuthenticator type
+      transaction.rawIdxState.currentAuthenticator.value = {
+        ...transaction.rawIdxState.currentAuthenticator!.value,
+        displayName: 'Custom Name 3',
+        description: 'Custom description goes here',
+      };
+
+      const result = transformNfcPinEnroll({ transaction, formBag, widgetProps });
+
+      // Element order: [Title, Description, Heading, InfoBox, OpenOktaVerifyFPButton, ReturnLink, CancelLink]
+      expect((result.uischema.elements[0] as TitleElement).options.content).toBe('oie.enroll.nfc_pin.title.custom');
+      expect((result.uischema.elements[2] as DescriptionElement).options.content)
+        .toBe('<strong>oie.nfc_pin.instructions.additional</strong>');
+      const infoBox = result.uischema.elements[3] as InfoboxElement;
+      expect(infoBox.type).toBe('InfoBox');
+      expect(infoBox.noTranslate).toBe(true);
+      expect(infoBox.options.message).toEqual({ class: 'INFO', message: 'Custom description goes here' });
+      expect(result.uischema.elements[4].type).toBe('OpenOktaVerifyFPButton');
     });
 
     it('should show NFC enrollment description', () => {

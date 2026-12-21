@@ -14,6 +14,7 @@ import { IDX_STEP } from 'src/constants';
 import { getStubFormBag, getStubTransactionWithNextStep } from 'src/mocks/utils/utils';
 import {
   DescriptionElement,
+  InfoboxElement,
   LinkElement,
   OpenOktaVerifyFPButtonElement,
   TitleElement,
@@ -66,6 +67,28 @@ describe('transformNfcPinDeviceChallenge', () => {
     const titleEl = result.uischema.elements[0] as TitleElement;
     expect(titleEl.type).toBe('Title');
     expect(titleEl.options.content).toBe('oie.nfc_pin.challenge.verify.title');
+  });
+
+  it('should show the custom title and additional instructions when set', () => {
+    transaction.nextStep!.relatesTo!.value = {
+      ...transaction.nextStep!.relatesTo!.value,
+      displayName: 'Custom Name 3',
+      // @ts-expect-error description not on IdxAuthenticator type
+      description: 'Custom description goes here',
+    };
+
+    const result = transformNfcPinDeviceChallenge({ transaction, formBag, widgetProps });
+
+    // Element order: [Title, Description, Heading, InfoBox, OpenOktaVerifyFPButton, ...links]
+    expect((result.uischema.elements[0] as TitleElement).options.content)
+      .toBe('oie.nfc_pin.challenge.verify.title.custom');
+    expect((result.uischema.elements[2] as DescriptionElement).options.content)
+      .toBe('<strong>oie.nfc_pin.instructions.additional</strong>');
+    const infoBox = result.uischema.elements[3] as InfoboxElement;
+    expect(infoBox.type).toBe('InfoBox');
+    expect(infoBox.noTranslate).toBe(true);
+    expect(infoBox.options.message).toEqual({ class: 'INFO', message: 'Custom description goes here' });
+    expect(result.uischema.elements[4].type).toBe('OpenOktaVerifyFPButton');
   });
 
   it('should show NFC-specific description', () => {

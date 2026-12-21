@@ -1340,7 +1340,9 @@ const nfcPinEnroll = {
   ],
   '/idp/idx/introspect': [
     'authenticator-enroll-password',
+    // 'authenticator-enroll-nfc-pin-custom',  // Custom NFC name + description
     // 'authenticator-enroll-nfc-pin-device-challenge',  // Start directly at enroll-poll (OV launched)
+    // 'authenticator-enroll-nfc-pin-device-challenge-custom',  // Custom NFC name + description
     // 'authenticator-enroll-nfc-pin-pin-creation',  // Start directly at PIN creation
   ],
   '/idp/idx/credential/enroll': [
@@ -1373,6 +1375,10 @@ const nfcPinVerify = {
   '/idp/idx/introspect': [
     'authenticator-verification-nfc-pin', // Go directly to card verified → PIN entry (challenge-authenticator)
     // 'authenticator-verification-nfc-pin-device-challenge',  // Go directly to NFC device challenge (challenge-poll)
+    // 'identify-with-nfc-launch-authenticator',
+    // 'identify-with-nfc-launch-authenticator-custom',  // Custom NFC name
+    // 'authenticator-verification-nfc-pin-device-challenge-custom',  // Custom NFC name + description
+    // 'authenticator-verification-nfc-pin-custom',  // Verify list with custom NFC name + description
   ],
   '/idp/idx/identify': [
     'authenticator-verification-nfc-pin-device-challenge',
@@ -1386,6 +1392,68 @@ const nfcPinVerify = {
   ],
   '/idp/idx/cancel': [
     'identify',
+  ],
+};
+
+// NFC PIN enrollment with admin custom name + description
+const nfcPinEnrollCustom = {
+  '/oauth2/default/.well-known/openid-configuration': [
+    'well-known-openid-configuration'
+  ],
+  '/oauth2/default/v1/interact': [
+    'interact'
+  ],
+  '/idp/idx/introspect': [
+    'authenticator-enroll-nfc-pin-custom',  // Enroll list
+  ],
+  '/idp/idx/credential/enroll': [
+    'authenticator-enroll-nfc-pin-device-challenge-custom',  // Set up → "Set up {name}" + instructions
+  ],
+  '/idp/idx/authenticators/poll': [
+    'authenticator-enroll-nfc-pin-device-challenge-custom',
+    'authenticator-enroll-nfc-pin-device-challenge-custom',
+    // 'authenticator-enroll-nfc-pin-pin-creation',  // Card enrolled → Choose a PIN
+  ],
+  '/idp/idx/challenge/answer': [
+    'authenticator-enroll-nfc-pin-success',
+  ],
+  '/idp/idx/authenticators/poll/cancel': [
+    'authenticator-enroll-nfc-pin-custom',
+  ],
+  '/idp/idx/cancel': [
+    'identify',
+  ],
+};
+
+// NFC PIN verification with admin custom name + description
+const nfcPinVerifyCustom = {
+  '/oauth2/default/.well-known/openid-configuration': [
+    'well-known-openid-configuration'
+  ],
+  '/oauth2/default/v1/interact': [
+    'interact'
+  ],
+  '/idp/idx/introspect': [
+    'identify-with-nfc-launch-authenticator-custom',  // Sign-in page with "Sign in with {name}"
+  ],
+  '/idp/idx/identify': [
+    'authenticator-verification-nfc-pin-custom',  // Verify list
+  ],
+  '/idp/idx/authenticators/nfc/launch': [
+    'authenticator-verification-nfc-pin-device-challenge-custom',  // "Sign in with {name}" clicked
+  ],
+  '/idp/idx/challenge': [
+    'authenticator-verification-nfc-pin-device-challenge-custom',  // NFC selected → "Verify with {name}" + instructions
+  ],
+  '/idp/idx/authenticators/poll': [
+    'authenticator-verification-nfc-pin-device-challenge-custom',
+    // 'authenticator-verification-nfc-pin',  // Card verified → PIN entry
+  ],
+  '/idp/idx/challenge/answer': [
+    'authenticator-verification-nfc-pin-success',
+  ],
+  '/idp/idx/cancel': [
+    'identify-with-nfc-launch-authenticator-custom',
   ],
 };
 

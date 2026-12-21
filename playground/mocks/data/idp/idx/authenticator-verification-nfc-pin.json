@@ -75,7 +75,7 @@
                     ]
                   }
                 },
-                "relatesTo": "$.authenticatorEnrollments.value[0]"
+                "relatesTo": "$.authenticators.value[0]"
               },
               {
                 "label": "Password",

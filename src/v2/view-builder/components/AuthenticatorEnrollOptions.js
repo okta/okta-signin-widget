@@ -47,7 +47,7 @@ const AuthenticatorRow = View.extend({
         </span>
       {{else}}
         {{#if description}}
-          <p class="authenticator-description--text">{{description}}</p>
+          <p class="authenticator-description--text {{noTranslateClassName}}">{{description}}</p>
         {{/if}}
         {{#if authenticatorUsageText}}
           <p class="authenticator-usage-text">{{authenticatorUsageText}}</p>
