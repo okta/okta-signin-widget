@@ -459,7 +459,10 @@ const fetchChallenge = (rawChallengeUrl: string): Promise<DeviceTrustChallenge> 
       // Still return the URL so the caller can report the failed attempt.
       return { challenge: '', challengeResponseUrl };
     }
-    return { challenge, challengeResponseUrl };
+    // Chrome's getAttestation takes the challenge as the JSON string {"challenge": "<base64 challenge>"},
+    // the same envelope desktop Chrome receives in the x-verified-access-challenge header, but the
+    // endpoint returns only the base64 value, so build the envelope here.
+    return { challenge: JSON.stringify({ challenge }), challengeResponseUrl };
   });
 };
 
@@ -526,6 +529,13 @@ const DeviceTrust: DeviceTrustClient = {
         trace(`calling getAttestation, signer ${signer}, timeout ${ATTESTATION_TIMEOUT_MS}ms`,
           { challenge });
         const attestationStartedAt = Date.now();
+        // TEMP(OKTA-1322907): trace the shape of the challenge passed to getAttestation. Remove before merge.
+        trace('getAttestation challenge shape', {
+          type: typeof challenge,
+          length: challenge?.length,
+          first: challenge?.[0],
+          last: challenge?.[challenge.length - 1],
+        });
         return withAttestationTimeout(Promise.resolve(deviceTrust.getAttestation(challenge)))
           .then((result) => {
             trace(`getAttestation resolved after ${Date.now() - attestationStartedAt}ms, signer ${signer}`,

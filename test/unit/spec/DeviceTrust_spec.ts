@@ -364,7 +364,7 @@ describe('util/DeviceTrust', () => {
         method: 'GET',
         headers: { Accept: 'application/json' },
       });
-      expect(getAttestation).toHaveBeenCalledWith('Y2hhbGxlbmdl');
+      expect(getAttestation).toHaveBeenCalledWith('{"challenge":"Y2hhbGxlbmdl"}');
       expect(fetchMock).toHaveBeenNthCalledWith(2, challengeResponseUrl, {
         method: 'GET',
         headers: { 'x-verified-access-challenge-response': '{"challengeResponse":"c2lnbmVk"}' },
@@ -381,7 +381,7 @@ describe('util/DeviceTrust', () => {
 
       await expect(DeviceTrust.runChallenge(challengeUrl)).resolves.toBeUndefined();
 
-      expect(getAttestation).toHaveBeenCalledWith('Y2hhbGxlbmdl');
+      expect(getAttestation).toHaveBeenCalledWith('{"challenge":"Y2hhbGxlbmdl"}');
       expect(fetchMock).toHaveBeenNthCalledWith(2, challengeResponseUrl, {
         method: 'GET',
         headers: { 'x-verified-access-challenge-response': '{"challengeResponse":"c2lnbmVk"}' },
