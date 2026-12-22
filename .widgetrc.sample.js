@@ -29,6 +29,14 @@ const config = {
     // local .widgetrc.js instead.
     enabled: false
   },
+  // Auth-flow tracing -> Sentry (gen3 only): one trace per sign-in flow, one
+  // transaction per IDX step. Needs the Sentry wrapper below. Off by default,
+  // as in production; set `enabled: true, sampleRate: 1` in your .widgetrc.js
+  // to trace every flow.
+  tracing: {
+    enabled: false,
+    sampleRate: 0
+  },
   // Playground-only (NOT a widget option; the widget ignores it).
   // Config for playground/sentry-wrapper.ts, the local stand-in for okta-ui's
   // @okta/sentry-wrapper. Point `dsn` at your own dev Sentry project, or pass

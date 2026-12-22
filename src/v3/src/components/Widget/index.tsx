@@ -62,6 +62,7 @@ import {
 } from '../../types';
 import {
   areTransactionsEqual,
+  AuthFlowTracer,
   buildAuthCoinProps,
   canBootstrapWidget,
   extractPageTitle,
@@ -77,6 +78,7 @@ import {
   isTerminalTransaction,
   loadLanguage,
   SessionStorage,
+  setupAuthFlowTracing,
   shouldAutoRedirect,
   triggerEmailVerifyCallback,
 } from '../../util';
@@ -114,6 +116,7 @@ export const Widget: FunctionComponent<WidgetProps> = (widgetProps) => {
     widgetHooks,
     features,
     feedback,
+    tracing,
   } = widgetProps;
 
   const [hide, setHide] = useState<boolean>(false);
@@ -143,6 +146,11 @@ export const Widget: FunctionComponent<WidgetProps> = (widgetProps) => {
   // Feedback UI renders only when enabled AND the wrapper's window.Sentry is
   // initialized. Checked once at mount: the wrapper loads before the widget.
   const [feedbackAvailable] = useState<boolean>(() => isFeedbackAvailable(feedback?.enabled));
+  // Auth-flow tracer, or undefined when tracing can't run. Set up once at mount,
+  // before the bootstrap request, since it wraps the auth client's requests.
+  const [authFlowTracer] = useState<AuthFlowTracer | undefined>(
+    () => setupAuthFlowTracing(authClient, tracing, flow),
+  );
   // Stop polling once the LNA remediation is shown: the loopback probe failed on every port, so
   // the challenge never reached Okta Verify and polling can never complete (also prevents the
   // re-probe/flicker while the remediation is up). See OKTA-1135857.
@@ -473,6 +481,25 @@ export const Widget: FunctionComponent<WidgetProps> = (widgetProps) => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pollingTransaction]); // only watch on pollingTransaction changes
+
+  // Auth-flow tracing: bootstrap, form submits and poll promotions all land here,
+  // so each new transaction closes the step whose requests produced it.
+  useEffect(() => {
+    if (authFlowTracer && idxTransaction) {
+      authFlowTracer.onTransaction(idxTransaction);
+    }
+  }, [authFlowTracer, idxTransaction]);
+
+  // A request that failed without a new transaction (network error, non-IDX 5xx)
+  // ends up here instead; it is sent as an error step.
+  useEffect(() => {
+    if (authFlowTracer && responseError) {
+      authFlowTracer.onError();
+    }
+  }, [authFlowTracer, responseError]);
+
+  // Hand the auth client's requests back on unmount, so a later mount traces.
+  useEffect(() => () => authFlowTracer?.dispose(), [authFlowTracer]);
 
   useEffect(() => {
     if (typeof interactionCodeFlowFormBag === 'undefined') {

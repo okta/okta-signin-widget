@@ -35,9 +35,13 @@
  *   Untagged non-error messages are dropped, as in the real wrapper.
  * - Publishes the same `window.okta.sentry` config okta-core sets (the widget only shows
  *   feedback UI when `window.okta.sentry.replay` is true, i.e. on Okta's wrapper).
- * Intentionally omitted (no effect on feedback): BrowserTracing / tracesSampleRate,
- * the error allow/block lists, org host -> org id URL redaction (there's no org id
- * locally), the replay_event URL scrubbing, and the i18n DOM interceptor.
+ * - Tracing, for the widget's auth-flow traces (`tracing` option): tracesSampleRate 0, as on
+ *   the prod login page, so only the widget's explicitly sampled `auth.*` transactions are
+ *   sent, and the same `beforeSendTransaction` scrub (no breadcrumbs or Referer; page URL
+ *   loses its query and token path segments). No BrowserTracing (no page-load transactions).
+ * Intentionally omitted (no effect on feedback or tracing): BrowserTracing, the error
+ * allow/block lists, org host -> org id URL redaction (there's no org id locally), the
+ * replay_event URL scrubbing, and the i18n DOM interceptor.
  *
  * Config: the `sentryWrapper` block in `.widgetrc.js` (gitignored, so each engineer points
  * it at their own dev project); `?sentryDsn=...` in the URL overrides the DSN. With no DSN
@@ -168,11 +172,16 @@ const init = (): void => {
     return;
   }
   const replayEnabled = config.replay === true;
+  // Registers startTransaction, which the real wrapper gets from BrowserTracing.
+  Sentry.addTracingExtensions();
 
   Sentry.init({
     dsn: config.dsn,
     environment: config.environment ?? 'dev',
     sendDefaultPii: false,
+    // Tracing on with no automatic sampling, as on the prod login page
+    // (ui.loginpage.sentryio.tracesSampleRate=0); the widget samples its own auth traces.
+    tracesSampleRate: 0,
     integrations: replayEnabled ? [
       // No networkDetailAllowUrls: network requests are recorded without headers or bodies.
       new Sentry.Replay({
@@ -202,6 +211,17 @@ const init = (): void => {
         return event;
       }
       return null;
+    },
+    // Transactions skip beforeSend in v7; same scrub as the real wrapper's beforeSendTransaction.
+    beforeSendTransaction: (event) => {
+      delete event.breadcrumbs;
+      if (event.request?.headers?.Referer) {
+        delete event.request.headers.Referer;
+      }
+      if (event.request?.url) {
+        event.request.url = redactUrl(event.request.url);
+      }
+      return event;
     },
   });
 

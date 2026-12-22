@@ -236,6 +236,17 @@ export type WidgetOptions = {
     // effect. See isFeedbackAvailable.
     enabled?: boolean;
   };
+  // Auth-flow tracing (gen3): one Sentry trace per sign-in flow, one
+  // transaction per IDX step, to chart sign-in latency per authenticator.
+  // Okta-hosted login page only, like `feedback`: needs Okta's Sentry wrapper
+  // (`window.okta.sentry` + `window.Sentry`), and does nothing in IE11.
+  // See util/sentryAuthTrace.ts.
+  tracing?: {
+    // DEFAULT: false (off). okta-core sets this behind a feature flag.
+    enabled?: boolean;
+    // Fraction of flows traced, decided once per flow (0..1). DEFAULT: 0.
+    sampleRate?: number;
+  };
 };
 
 export type IdxMethod =
