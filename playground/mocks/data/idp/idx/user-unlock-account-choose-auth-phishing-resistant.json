@@ -138,10 +138,10 @@
         "displayName": "Security Key or Biometric",
         "methods": [
           {
-            "type": "webauthn",
-            "phishingResistantCapable": true
+            "type": "webauthn"
           }
-        ]
+        ],
+        "phishingResistantMethods": ["webauthn"]
       }
     ]
   },

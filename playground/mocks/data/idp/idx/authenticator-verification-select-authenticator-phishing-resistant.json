@@ -696,10 +696,10 @@
         "displayName": "Security Key or Biometric",
         "methods": [
           {
-            "type": "webauthn",
-            "phishingResistantCapable": true
+            "type": "webauthn"
           }
-        ]
+        ],
+        "phishingResistantMethods": ["webauthn"]
       },
       {
         "type": "email",
@@ -719,10 +719,10 @@
         "displayName": "Okta Verify",
         "methods": [
           {
-            "type": "signed_nonce",
-            "phishingResistantCapable": true
+            "type": "signed_nonce"
           }
-        ]
+        ],
+        "phishingResistantMethods": ["signed_nonce"]
       }
     ]
   }

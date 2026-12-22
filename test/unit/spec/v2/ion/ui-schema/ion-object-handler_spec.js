@@ -18,8 +18,8 @@ const build = (formName, options, authenticators) => createUiSchemaForObject(
 describe('v2/ion/ui-schema/ion-object-handler phishing resistant flag', () => {
   const authenticators = [
     { id: 'pwd', methods: [{ type: 'password' }] },
-    { id: 'wa', methods: [{ type: 'webauthn', phishingResistantCapable: true }] },
-    { id: 'ov', methods: [{ type: 'signed_nonce', phishingResistantCapable: true }] },
+    { id: 'wa', methods: [{ type: 'webauthn' }], phishingResistantMethods: ['webauthn'] },
+    { id: 'ov', methods: [{ type: 'signed_nonce' }], phishingResistantMethods: ['signed_nonce'] },
   ];
   const getOptions = () => [
     option('Password', 'pwd', 'okta_password', 'password'),

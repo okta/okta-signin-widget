@@ -66,9 +66,8 @@ describe('Transform Select OV Method Verify grouping (real utils)', () => {
       authenticators: withRawAuthenticators ? {
         value: [{
           id: AUTHENTICATOR_ID,
-          methods: types.map((type) => (
-            flagged.includes(type) ? { type, phishingResistantCapable: true } : { type }
-          )),
+          methods: types.map((type) => ({ type })),
+          ...(flagged.length ? { phishingResistantMethods: flagged } : {}),
         }],
       } : undefined,
     } as unknown as typeof transaction.rawIdxState;

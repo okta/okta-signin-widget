@@ -354,10 +354,11 @@ describe('v2/utils/AuthenticatorUtil', function() {
 
   describe('phishing resistant helpers', () => {
     const authenticators = [
-      { id: 'aut_webauthn', methods: [{ type: 'webauthn', phishingResistantCapable: true }] },
+      { id: 'aut_webauthn', methods: [{ type: 'webauthn' }], phishingResistantMethods: ['webauthn'] },
       { id: 'okta_verify', methods: [
-        { type: 'push' }, { type: 'totp' }, { type: 'signed_nonce', phishingResistantCapable: true },
-      ] },
+        { type: 'push' }, { type: 'totp' }, { type: 'signed_nonce' },
+      ], phishingResistantMethods: ['signed_nonce'] },
+      { id: 'okta_password', methods: [{ type: 'password' }], phishingResistantMethods: [] },
     ];
 
     it('joins on the authenticator id, not an enrollment id', () => {
@@ -377,6 +378,11 @@ describe('v2/utils/AuthenticatorUtil', function() {
           authenticators, authenticatorId: 'okta_verify', methodType: 'signed_nonce', deviceKnown,
         })).toBe(true);
       });
+    });
+
+    it('matches any phishing resistant method when no method type is given', () => {
+      expect(isPhishingResistantMethod({ authenticators, authenticatorId: 'okta_verify' })).toBe(true);
+      expect(isPhishingResistantMethod({ authenticators, authenticatorId: 'okta_password' })).toBe(false);
     });
 
     it('returns false without authenticators', () => {

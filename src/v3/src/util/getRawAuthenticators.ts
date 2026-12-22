@@ -12,7 +12,7 @@
 
 import { IdxAuthenticator, IdxTransaction } from '@okta/okta-auth-js';
 
-/** Top-level `authenticators` array of the raw idx response (carries `phishingResistantCapable`). */
+/** Top-level `authenticators` array of the raw idx response (carries `phishingResistantMethods`). */
 export const getRawAuthenticators = (
   transaction: IdxTransaction,
 ): IdxAuthenticator[] | undefined => (

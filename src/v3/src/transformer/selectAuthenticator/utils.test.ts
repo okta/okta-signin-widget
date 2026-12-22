@@ -51,7 +51,8 @@ describe('Select Authenticator Utility Tests', () => {
       };
       const authenticators = [{
         id: 'okta_verify',
-        methods: [{ type: 'push' }, { type: 'signed_nonce', phishingResistantCapable: true }],
+        methods: [{ type: 'push' }, { type: 'signed_nonce' }],
+        phishingResistantMethods: ['signed_nonce'],
       }] as unknown as IdxAuthenticator[];
 
       it('groups FastPass as phishing resistant when deviceKnown', () => {
@@ -1692,7 +1693,9 @@ describe('Select Authenticator Utility Tests', () => {
     ] as unknown as IdxOption[];
     const flagged = [
       { id: 'pwd-id', key: 'okta_password', methods: [{ type: 'password' }] },
-      { id: 'wa-id', key: 'webauthn', methods: [{ type: 'webauthn', phishingResistantCapable: true }] },
+      {
+        id: 'wa-id', key: 'webauthn', methods: [{ type: 'webauthn' }], phishingResistantMethods: ['webauthn'],
+      },
     ] as any;
 
     it('keeps a flat list when the backend sends no flag', () => {
@@ -1735,7 +1738,12 @@ describe('Select Authenticator Utility Tests', () => {
         relatesTo: { key: 'okta_verify', id: 'ov-id', deviceKnown },
       }) as unknown as IdxOption;
       const ovFlagged = [
-        { id: 'ov-id', key: 'okta_verify', methods: [{ type: 'push' }, { type: 'signed_nonce', phishingResistantCapable: true }] },
+        {
+          id: 'ov-id',
+          key: 'okta_verify',
+          methods: [{ type: 'push' }, { type: 'signed_nonce' }],
+          phishingResistantMethods: ['signed_nonce'],
+        },
       ] as any;
 
       it.each([true, false])('groups FastPass as phishing resistant when deviceKnown is %s', (deviceKnown) => {
