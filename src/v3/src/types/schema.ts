@@ -550,8 +550,6 @@ export interface DeviceTrustChallengeElement extends UISchemaElement {
   type: 'DeviceTrustChallenge';
   options: {
     href: string;
-    // TEMP(OKTA-1322907): okta-core kill switch for the macOS JS attestation flow.
-    macOSJsAttestationEnabled?: boolean;
   };
 }
 

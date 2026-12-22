@@ -252,7 +252,7 @@ const Body = BaseFormWithPolling.extend({
   // Polling started in initialize() keeps running and picks up the device signals; a failure is only
   // logged so sign-in continues without Chrome signals, as on desktop.
   doChromeDTCJS(deviceChallenge) {
-    return DeviceTrust.runChallenge(deviceChallenge.href, deviceChallenge);
+    return DeviceTrust.runChallenge(deviceChallenge.href);
   },
 
   stopProbing() {

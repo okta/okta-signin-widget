@@ -47,18 +47,11 @@ interface DeviceTrustChallenge {
   challengeResponseUrl: string;
 }
 
-// The CHROME_DTC device challenge from IDX; only the fields the widget reads here.
-export interface ChromeDtcDeviceChallenge {
-  href?: string;
-  // TEMP(OKTA-1322907): set by okta-core while KS team.deviceassurance.kill.switch.chromeDtcJsAttestationOnMacOS.enabled is on.
-  macOSJsAttestationEnabled?: boolean;
-}
-
 interface DeviceTrustClient {
-  isJsAttestationPlatform(deviceChallenge?: ChromeDtcDeviceChallenge): boolean;
+  isJsAttestationPlatform(): boolean;
   isTopLevelFrame(): boolean;
-  getAttestation(challenge: string, deviceChallenge?: ChromeDtcDeviceChallenge): Promise<string>;
-  runChallenge(challengeUrl: string, deviceChallenge?: ChromeDtcDeviceChallenge): Promise<void>;
+  getAttestation(challenge: string): Promise<string>;
+  runChallenge(challengeUrl: string): Promise<void>;
 }
 
 interface DeviceTrustApi {
@@ -75,13 +68,13 @@ type DeviceTrustWindow = Window & {
   };
 };
 
-// TEMP(OKTA-1322907): always-on debug trace of the Chrome DTC JS flow, printed even in release builds
-// (Logger only prints info in DEBUG builds or with OktaSignInDebug). Each line is prefixed with
-// "[Chrome DTC trace]" and the time since runChallenge started, and is also kept in
-// window.__oktaChromeDtcTrace so it can be read after the fact, for example from chrome://inspect
-// on iOS. At the end of runChallenge the run's entries are also POSTed to okta-core's
-// /idp/device/{id}/challenge-trace, which logs them to Splunk as "Chrome DTC trace, client, ...".
-// Remove before merge.
+// Development tool: a trace of the Chrome DTC JS flow, printed even in release builds (Logger only
+// prints info in DEBUG builds or with OktaSignInDebug), because the flow runs on Chrome for iOS where
+// the console is hard to reach. Each line is prefixed with "[Chrome DTC trace]", the wall-clock time
+// and the time since runChallenge started, and is also kept in window.__oktaChromeDtcTrace so it can
+// be read after the fact, for example from chrome://inspect on iOS. At the end of runChallenge the
+// run's entries are also POSTed to the backend's /idp/device/{id}/challenge-trace, which logs them
+// (to Splunk) as "Chrome DTC trace, client, ...".
 const TRACE_PREFIX = '[Chrome DTC trace]';
 const TRACE_BUFFER_SIZE = 200;
 let traceStartedAt = 0;
@@ -92,16 +85,14 @@ type TraceWindow = Window & {
   __oktaChromeDtcTrace?: TraceEntry[];
 };
 
-// TEMP(OKTA-1322907): entries of the current runChallenge only, sent to okta-core at the end so they
-// reach Splunk. Remove before merge.
+// Entries of the current runChallenge only, sent to the backend at the end.
 let currentRunTrace: TraceEntry[] = [];
 const TRACE_UPLOAD_MAX_STRING_CHARS = 512;
 
 const trace = (message: string, details?: unknown): void => {
   const now = Date.now();
   const elapsedMs = traceStartedAt ? now - traceStartedAt : 0;
-  // TEMP(OKTA-1322907): wall-clock timestamp on every trace, in the console line and in the entry
-  // uploaded to okta-core (as `at`). Remove before merge.
+  // Wall-clock timestamp, in the console line and in the uploaded entry (as `at`).
   const at = new Date(now).toISOString();
   const line = `${TRACE_PREFIX} ${at} +${elapsedMs}ms ${message}`;
   /* eslint-disable no-console */
@@ -123,8 +114,7 @@ const trace = (message: string, details?: unknown): void => {
   }
 };
 
-// TEMP(OKTA-1322907): trace upload to okta-core, remove before merge.
-// Errors don't serialize to JSON, and attestations are long and not useful in Splunk, so keep only
+// Trace upload. Errors don't serialize to JSON, and attestations are long and not useful in Splunk, so keep only
 // their length and a short prefix.
 const toTraceJson = (entries: TraceEntry[]): string => JSON.stringify(entries, (_key, value: unknown) => {
   if (value instanceof Error) {
@@ -188,7 +178,6 @@ const uploadTrace = (challengeUrl: string): void => {
     logUpload('failed before sending', e);
   }
 };
-// TEMP(OKTA-1322907): end of trace upload.
 
 const describeValue = (value: unknown): Record<string, unknown> => ({
   type: value === null ? 'null' : typeof value,
@@ -214,41 +203,13 @@ const getDeviceTrustApi = (): DeviceTrustApi | undefined => {
     : undefined;
 };
 
-// TEMP(OKTA-1322907): the single switch for the fake signer, used to exercise the widget <-> backend
-// round trip from a laptop whose Chrome does not expose chrome.enterprise.deviceTrust. On a platform where
-// this returns true, the widget runs the JS attestation flow and, if Chrome has no Device Trust API,
-// fabricates an unsigned attestation that Google Verified Access rejects. Add or remove platforms here
-// only; return false (or delete this and FAKE_DEVICE_TRUST_API) before merge.
-// macOS is gated by the okta-core kill switch team.deviceassurance.kill.switch.chromeDtcJsAttestationOnMacOS.enabled,
-// which reaches the widget as deviceChallenge.macOSJsAttestationEnabled, so it can be turned on and off live.
-export const usesFakeSigner = (deviceChallenge?: ChromeDtcDeviceChallenge): boolean =>
-  BrowserFeatures.isMac() && deviceChallenge?.macOSJsAttestationEnabled === true;
-
-const FAKE_DEVICE_TRUST_API: DeviceTrustApi = {
-  getAttestation: (challenge: string): Promise<string> => {
-    Logger.warn('Using a fabricated Chrome Device Trust attestation (local testing only).');
-    const attestation = window.btoa(JSON.stringify({
-      fabricated: true,
-      challenge,
-      timestamp: new Date().toISOString(),
-    }));
-    trace('FAKE signer: fabricated an unsigned attestation; Google Verified Access will reject it.',
-      { attestation });
-    return Promise.resolve(attestation);
-  },
-};
-
 // Chromium installs the page API asynchronously after the main frame becomes available.
 // Bound discovery so a missing browser integration still fails promptly.
-const waitForDeviceTrustApi = (deviceChallenge?: ChromeDtcDeviceChallenge): Promise<DeviceTrustApi> => {
+const waitForDeviceTrustApi = (): Promise<DeviceTrustApi> => {
   const deviceTrust = getDeviceTrustApi();
   if (deviceTrust) {
-    trace('chrome.enterprise.deviceTrust.getAttestation is available now; signer is REAL (Chrome).');
+    trace('chrome.enterprise.deviceTrust.getAttestation is available now.');
     return Promise.resolve(deviceTrust);
-  }
-  if (usesFakeSigner(deviceChallenge)) {
-    trace('chrome.enterprise.deviceTrust is not available and usesFakeSigner() is true; signer is FAKE (fabricated).');
-    return Promise.resolve(FAKE_DEVICE_TRUST_API);
   }
 
   trace(`chrome.enterprise.deviceTrust is not available yet; polling every ${API_DISCOVERY_INTERVAL_MS}ms `
@@ -269,24 +230,11 @@ const waitForDeviceTrustApi = (deviceChallenge?: ChromeDtcDeviceChallenge): Prom
       ));
     }, API_DISCOVERY_TIMEOUT_MS);
 
-    // TEMP(OKTA-1322907): counts checkForApi calls for the trace below. Remove before merge.
-    let checkAttempt = 0;
     const checkForApi = () => {
       const availableApi = getDeviceTrustApi();
-      // TEMP(OKTA-1322907): trace every API check to confirm the poll is running. Remove before merge.
-      checkAttempt += 1;
-      const traceWindow = window as DeviceTrustWindow;
-      trace(`checkForApi attempt ${checkAttempt} after ${Date.now() - discoveryStartedAt}ms: `
-        + `getAttestation ${availableApi ? 'found' : 'not found'}.`, {
-        chrome: typeof traceWindow.chrome,
-        enterprise: typeof traceWindow.chrome?.enterprise,
-        deviceTrust: typeof traceWindow.chrome?.enterprise?.deviceTrust,
-        getAttestation: typeof traceWindow.chrome?.enterprise?.deviceTrust?.getAttestation,
-      });
       if (availableApi) {
         window.clearTimeout(timeoutTimer);
-        trace(`chrome.enterprise.deviceTrust appeared after ${Date.now() - discoveryStartedAt}ms; `
-          + 'signer is REAL (Chrome).');
+        trace(`chrome.enterprise.deviceTrust appeared after ${Date.now() - discoveryStartedAt}ms.`);
         resolve(availableApi);
         return;
       }
@@ -507,15 +455,13 @@ const logFailure = (step: string, error: unknown): void => {
 const DeviceTrust: DeviceTrustClient = {
   // Chrome on iOS has no header-based Device Trust: it exposes a page API instead, so the widget
   // fetches the challenge and submits the signed response itself. v2 and Gen3 both branch on this.
-  // Platforms on the fake signer (see usesFakeSigner) also need the JS flow.
-  isJsAttestationPlatform: (deviceChallenge?: ChromeDtcDeviceChallenge): boolean =>
-    BrowserFeatures.isIOS() || usesFakeSigner(deviceChallenge),
+  isJsAttestationPlatform: (): boolean => BrowserFeatures.isIOS(),
 
   // Chromium intentionally exposes Device Trust only to the main frame. Check this separately so
   // iframe deployments are logged as such instead of as a transient API availability failure.
   isTopLevelFrame: (): boolean => window.self === window.top,
 
-  getAttestation: (challenge: string, deviceChallenge?: ChromeDtcDeviceChallenge): Promise<string> => {
+  getAttestation: (challenge: string): Promise<string> => {
     if (!DeviceTrust.isTopLevelFrame()) {
       return Promise.reject(new DeviceTrustClientError(
         UNSUPPORTED_FRAME_ERROR_CODE,
@@ -523,26 +469,16 @@ const DeviceTrust: DeviceTrustClient = {
       ));
     }
 
-    return waitForDeviceTrustApi(deviceChallenge)
+    return waitForDeviceTrustApi()
       .then((deviceTrust) => {
-        const signer = deviceTrust === FAKE_DEVICE_TRUST_API ? 'FAKE (fabricated)' : 'REAL (Chrome)';
-        trace(`calling getAttestation, signer ${signer}, timeout ${ATTESTATION_TIMEOUT_MS}ms`,
-          { challenge });
+        trace(`calling getAttestation, timeout ${ATTESTATION_TIMEOUT_MS}ms`, { challenge });
         const attestationStartedAt = Date.now();
-        // TEMP(OKTA-1322907): trace the shape of the challenge passed to getAttestation. Remove before merge.
-        trace('getAttestation challenge shape', {
-          type: typeof challenge,
-          length: challenge?.length,
-          first: challenge?.[0],
-          last: challenge?.[challenge.length - 1],
-        });
         return withAttestationTimeout(Promise.resolve(deviceTrust.getAttestation(challenge)))
           .then((result) => {
-            trace(`getAttestation resolved after ${Date.now() - attestationStartedAt}ms, signer ${signer}`,
-              describeValue(result));
+            trace(`getAttestation resolved after ${Date.now() - attestationStartedAt}ms`, describeValue(result));
             return result;
           }, (error) => {
-            trace(`getAttestation rejected after ${Date.now() - attestationStartedAt}ms, signer ${signer}`, error);
+            trace(`getAttestation rejected after ${Date.now() - attestationStartedAt}ms`, error);
             throw error;
           });
       })
@@ -551,16 +487,14 @@ const DeviceTrust: DeviceTrustClient = {
 
   // Runs the whole challenge flow. Never rejects: Chrome DTC is best effort, as on desktop, so a failure
   // must not block sign-in. The caller keeps the device-challenge-poll running regardless of the outcome.
-  runChallenge: (challengeUrl: string, deviceChallenge?: ChromeDtcDeviceChallenge): Promise<void> => {
+  runChallenge: (challengeUrl: string): Promise<void> => {
     traceStartedAt = Date.now();
-    currentRunTrace = []; // TEMP(OKTA-1322907): trace upload, remove before merge.
+    currentRunTrace = [];
     const traceWindow = window as DeviceTrustWindow;
     trace('runChallenge started', {
       challengeUrl,
       userAgent: window.navigator.userAgent,
-      macOSJsAttestationEnabled: deviceChallenge?.macOSJsAttestationEnabled,
-      usesFakeSigner: usesFakeSigner(deviceChallenge),
-      isJsAttestationPlatform: DeviceTrust.isJsAttestationPlatform(deviceChallenge),
+      isJsAttestationPlatform: DeviceTrust.isJsAttestationPlatform(),
       isTopLevelFrame: DeviceTrust.isTopLevelFrame(),
       deviceTrustApiPresent: typeof traceWindow.chrome?.enterprise?.deviceTrust?.getAttestation === 'function',
     });
@@ -573,7 +507,7 @@ const DeviceTrust: DeviceTrustClient = {
         ));
         return sendChallengeResponse(challengeResponseUrl);
       }
-      return DeviceTrust.getAttestation(challenge, deviceChallenge)
+      return DeviceTrust.getAttestation(challenge)
         .then(
           (attestation) => {
             const header = toChallengeResponseHeader(attestation);
@@ -595,7 +529,7 @@ const DeviceTrust: DeviceTrustClient = {
       logFailure('challenge', error);
       trace('runChallenge finished with an error; device-challenge-poll continues.');
     })
-    // TEMP(OKTA-1322907): send this run's trace to okta-core for Splunk, remove before merge.
+    // Send this run's trace to the backend (development tool, see trace above).
     .then(() => uploadTrace(challengeUrl));
   },
 };

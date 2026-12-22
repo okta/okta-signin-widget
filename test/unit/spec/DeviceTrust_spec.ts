@@ -61,8 +61,7 @@ describe('util/DeviceTrust', () => {
     expect(getAttestation).toHaveBeenCalledWith('challenge_request');
   });
 
-  // TEMP(OKTA-1322907): covers the debug trace in checkForApi, remove before merge.
-  it('traces every API check with a timestamp', async () => {
+  it('traces with a timestamp when the API appears', async () => {
     jest.useFakeTimers();
     testWindow.chrome = undefined;
     const traceWindow = window as Window & { __oktaChromeDtcTrace?: Array<{ at: string; message: string }> };
@@ -75,12 +74,11 @@ describe('util/DeviceTrust', () => {
     jest.advanceTimersByTime(50);
     await expect(request).resolves.toBe('challenge_response');
 
-    const checks = traceWindow.__oktaChromeDtcTrace.filter(({ message }) => message.startsWith('checkForApi attempt'));
-    expect(checks.map(({ message }) => message)).toEqual([
-      expect.stringMatching(/^checkForApi attempt 1 after \d+ms: getAttestation not found\.$/),
-      expect.stringMatching(/^checkForApi attempt 2 after \d+ms: getAttestation found\.$/),
+    const appeared = traceWindow.__oktaChromeDtcTrace.filter(({ message }) => message.includes('appeared after'));
+    expect(appeared.map(({ message }) => message)).toEqual([
+      expect.stringMatching(/^chrome\.enterprise\.deviceTrust appeared after \d+ms\.$/),
     ]);
-    checks.forEach(({ at }) => expect(new Date(at).toISOString()).toBe(at));
+    appeared.forEach(({ at }) => expect(new Date(at).toISOString()).toBe(at));
   });
 
   it('rejects when the API is unavailable after the discovery deadline', async () => {
@@ -251,52 +249,12 @@ describe('util/DeviceTrust', () => {
   describe('isJsAttestationPlatform', () => {
     it('is true on iOS', () => {
       spyOn(BrowserFeatures, 'isIOS').and.returnValue(true);
-      spyOn(BrowserFeatures, 'isMac').and.returnValue(false);
       expect(DeviceTrust.isJsAttestationPlatform()).toBe(true);
     });
 
     it('is false on other platforms', () => {
       spyOn(BrowserFeatures, 'isIOS').and.returnValue(false);
-      spyOn(BrowserFeatures, 'isMac').and.returnValue(false);
       expect(DeviceTrust.isJsAttestationPlatform()).toBe(false);
-    });
-
-    it('is true on macOS when okta-core enables macOS JS attestation', () => {
-      spyOn(BrowserFeatures, 'isIOS').and.returnValue(false);
-      spyOn(BrowserFeatures, 'isMac').and.returnValue(true);
-      expect(DeviceTrust.isJsAttestationPlatform({ macOSJsAttestationEnabled: true })).toBe(true);
-    });
-
-    it('is false on macOS when okta-core does not enable macOS JS attestation', () => {
-      spyOn(BrowserFeatures, 'isIOS').and.returnValue(false);
-      spyOn(BrowserFeatures, 'isMac').and.returnValue(true);
-      expect(DeviceTrust.isJsAttestationPlatform()).toBe(false);
-      expect(DeviceTrust.isJsAttestationPlatform({ macOSJsAttestationEnabled: false })).toBe(false);
-    });
-  });
-
-  // TEMP(OKTA-1322907): remove with usesFakeSigner.
-  describe('fake signer', () => {
-    it('fabricates an attestation on macOS with the kill switch on and no Chrome Device Trust API', async () => {
-      spyOn(BrowserFeatures, 'isMac').and.returnValue(true);
-      spyOn(Logger, 'warn');
-      delete testWindow.chrome;
-
-      const attestation = await DeviceTrust.getAttestation('challenge_request', { macOSJsAttestationEnabled: true });
-
-      expect(JSON.parse(window.atob(attestation))).toEqual(expect.objectContaining({
-        fabricated: true,
-        challenge: 'challenge_request',
-      }));
-    });
-
-    it('uses the real Chrome API even when the fake signer is enabled', async () => {
-      spyOn(BrowserFeatures, 'isMac').and.returnValue(true);
-      const getAttestation = jest.fn().mockResolvedValue('real_response');
-      testWindow.chrome = { enterprise: { deviceTrust: { getAttestation } } };
-
-      await expect(DeviceTrust.getAttestation('challenge_request', { macOSJsAttestationEnabled: true }))
-        .resolves.toBe('real_response');
     });
   });
 
@@ -320,7 +278,6 @@ describe('util/DeviceTrust', () => {
   describe('runChallenge', () => {
     const challengeUrl = 'https://acme.okta.com/idp/device/dic123/challenge?transactionHandle=dit456';
     const challengeResponseUrl = 'https://acme.okta.com/idp/device/dic123/challenge-response?transactionHandle=dit456';
-    // TEMP(OKTA-1322907): trace upload, remove before merge.
     const traceUrl = 'https://acme.okta.com/idp/device/dic123/challenge-trace?transactionHandle=dit456';
     const expectTraceUploaded = (callNumber: number) => {
       expect(fetchMock).toHaveBeenNthCalledWith(callNumber, traceUrl, {
@@ -452,7 +409,6 @@ describe('util/DeviceTrust', () => {
       expectTraceUploaded(2);
     });
 
-    // TEMP(OKTA-1322907): trace upload for Splunk, remove before merge.
     it('uploads only this run\'s trace, with long values shortened', async () => {
       const longAttestation = 'a'.repeat(2000);
       const getAttestation = jest.fn().mockResolvedValue(longAttestation);
@@ -492,7 +448,6 @@ describe('util/DeviceTrust', () => {
     });
   });
 
-  // TEMP(OKTA-1322907): trace upload for Splunk, remove before merge.
   describe('toTraceUrl', () => {
     it('points at challenge-trace and drops attestationMode', () => {
       expect(toTraceUrl('https://acme.okta.com/idp/device/dic123/challenge?transactionHandle=dit456&attestationMode=js'))
