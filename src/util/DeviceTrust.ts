@@ -11,6 +11,7 @@
  */
 
 import BrowserFeatures from './BrowserFeatures';
+import { setTraceUploadUrl, uploadTraceEntry } from './ChromeDtcTraceUploader';
 import Logger from './Logger';
 
 // Chrome DTC on platforms without header-based Device Trust (Chrome on iOS).
@@ -70,24 +71,12 @@ type DeviceTrustWindow = Window & {
 
 // Development tool: a trace of the Chrome DTC JS flow, printed even in release builds (Logger only
 // prints info in DEBUG builds or with OktaSignInDebug), because the flow runs on Chrome for iOS where
-// the console is hard to reach. Each line is prefixed with "[Chrome DTC trace]", the wall-clock time
-// and the time since runChallenge started, and is also kept in window.__oktaChromeDtcTrace so it can
-// be read after the fact, for example from chrome://inspect on iOS. At the end of runChallenge the
-// run's entries are also POSTed to the backend's /idp/device/{id}/challenge-trace, which logs them
-// (to Splunk) as "Chrome DTC trace, client, ...".
+// the console is hard to reach (use chrome://inspect). Each line is prefixed with "[Chrome DTC trace]",
+// the wall-clock time and the time since runChallenge started. When enabled with
+// setTraceUploadEnabled(true) (see ChromeDtcTraceUploader), each entry is also sent to the backend's
+// /idp/device/{id}/challenge-trace as it is traced.
 const TRACE_PREFIX = '[Chrome DTC trace]';
-const TRACE_BUFFER_SIZE = 200;
 let traceStartedAt = 0;
-
-type TraceEntry = { at: string; elapsedMs: number; message: string; details?: unknown };
-
-type TraceWindow = Window & {
-  __oktaChromeDtcTrace?: TraceEntry[];
-};
-
-// Entries of the current runChallenge only, sent to the backend at the end.
-let currentRunTrace: TraceEntry[] = [];
-const TRACE_UPLOAD_MAX_STRING_CHARS = 512;
 
 const trace = (message: string, details?: unknown): void => {
   const now = Date.now();
@@ -102,80 +91,22 @@ const trace = (message: string, details?: unknown): void => {
     window.console.info(line, details);
   }
   /* eslint-enable no-console */
-  const traceWindow = window as TraceWindow;
-  const buffer = traceWindow.__oktaChromeDtcTrace || (traceWindow.__oktaChromeDtcTrace = []);
-  const entry = { at, elapsedMs, message, details };
-  buffer.push(entry);
-  if (currentRunTrace.length < TRACE_BUFFER_SIZE) {
-    currentRunTrace.push(entry);
-  }
-  if (buffer.length > TRACE_BUFFER_SIZE) {
-    buffer.splice(0, buffer.length - TRACE_BUFFER_SIZE);
-  }
+  uploadTraceEntry({ at, elapsedMs, message, details });
 };
-
-// Trace upload. Errors don't serialize to JSON, and attestations are long and not useful in Splunk, so keep only
-// their length and a short prefix.
-const toTraceJson = (entries: TraceEntry[]): string => JSON.stringify(entries, (_key, value: unknown) => {
-  if (value instanceof Error) {
-    return { name: value.name, message: value.message, code: (value as { code?: unknown }).code };
-  }
-  if (typeof value === 'string' && value.length > TRACE_UPLOAD_MAX_STRING_CHARS) {
-    return `${value.slice(0, 64)}...[${value.length} chars]`;
-  }
-  return value;
-});
 
 // /idp/device/{id}/challenge?transactionHandle=... becomes /idp/device/{id}/challenge-trace?transactionHandle=...
 export const toTraceUrl = (challengeUrl: string): string | undefined => {
-  // eslint-disable-next-line compat/compat
-  const url = new URL(challengeUrl, window.location.href);
-  if (!/\/challenge$/.test(url.pathname)) {
-    return undefined;
-  }
-  url.pathname = url.pathname.replace(/\/challenge$/, '/challenge-trace');
-  url.searchParams.delete(ATTESTATION_MODE_PARAM);
-  return url.toString();
-};
-
-// Best effort and fire-and-forget: never delays or fails the challenge flow. text/plain keeps the
-// cross-origin POST a simple request, so there is no CORS preflight.
-// The upload reports its own outcome to the console only (not to the uploaded trace).
-const logUpload = (message: string, details?: unknown): void => {
-  /* eslint-disable no-console */
-  if (typeof details === 'undefined') {
-    window.console.info(`${TRACE_PREFIX} upload: ${message}`);
-  } else {
-    window.console.info(`${TRACE_PREFIX} upload: ${message}`, details);
-  }
-  /* eslint-enable no-console */
-};
-
-const uploadTrace = (challengeUrl: string): void => {
   try {
-    const traceUrl = toTraceUrl(challengeUrl);
-    if (!traceUrl || currentRunTrace.length === 0) {
-      logUpload(`skipped (traceUrl=${traceUrl}, entries=${currentRunTrace.length}, challengeUrl=${challengeUrl})`);
-      return;
-    }
-    const body = toTraceJson(currentRunTrace);
-    const entries = currentRunTrace.length;
-    currentRunTrace = [];
-    logUpload(`POST ${entries} entries (${body.length} chars) to ${traceUrl}`);
     // eslint-disable-next-line compat/compat
-    fetch(traceUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain' },
-      body,
-      keepalive: true,
-    }).then((response) => {
-      logUpload(`response status ${response?.status}`);
-    }, (error) => {
-      logUpload('request failed', error);
-    });
+    const url = new URL(challengeUrl, window.location.href);
+    if (!/\/challenge$/.test(url.pathname)) {
+      return undefined;
+    }
+    url.pathname = url.pathname.replace(/\/challenge$/, '/challenge-trace');
+    url.searchParams.delete(ATTESTATION_MODE_PARAM);
+    return url.toString();
   } catch (e) {
-    // The trace is a debugging aid only: report and carry on.
-    logUpload('failed before sending', e);
+    return undefined;
   }
 };
 
@@ -489,7 +420,7 @@ const DeviceTrust: DeviceTrustClient = {
   // must not block sign-in. The caller keeps the device-challenge-poll running regardless of the outcome.
   runChallenge: (challengeUrl: string): Promise<void> => {
     traceStartedAt = Date.now();
-    currentRunTrace = [];
+    setTraceUploadUrl(toTraceUrl(challengeUrl));
     const traceWindow = window as DeviceTrustWindow;
     trace('runChallenge started', {
       challengeUrl,
@@ -529,8 +460,7 @@ const DeviceTrust: DeviceTrustClient = {
       logFailure('challenge', error);
       trace('runChallenge finished with an error; device-challenge-poll continues.');
     })
-    // Send this run's trace to the backend (development tool, see trace above).
-    .then(() => uploadTrace(challengeUrl));
+    .then(() => setTraceUploadUrl(undefined));
   },
 };
 

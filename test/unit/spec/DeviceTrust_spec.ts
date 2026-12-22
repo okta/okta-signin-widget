@@ -1,4 +1,5 @@
 import BrowserFeatures from 'util/BrowserFeatures';
+import { setTraceUploadEnabled } from 'util/ChromeDtcTraceUploader';
 import DeviceTrust, { toChallengeResponseHeader, toTraceUrl, withJsAttestationMode } from 'util/DeviceTrust';
 import Logger from 'util/Logger';
 
@@ -64,8 +65,7 @@ describe('util/DeviceTrust', () => {
   it('traces with a timestamp when the API appears', async () => {
     jest.useFakeTimers();
     testWindow.chrome = undefined;
-    const traceWindow = window as Window & { __oktaChromeDtcTrace?: Array<{ at: string; message: string }> };
-    traceWindow.__oktaChromeDtcTrace = [];
+    const consoleInfo = jest.spyOn(window.console, 'info').mockImplementation(() => undefined);
 
     const request = DeviceTrust.getAttestation('challenge_request');
     jest.advanceTimersByTime(50);
@@ -74,11 +74,15 @@ describe('util/DeviceTrust', () => {
     jest.advanceTimersByTime(50);
     await expect(request).resolves.toBe('challenge_response');
 
-    const appeared = traceWindow.__oktaChromeDtcTrace.filter(({ message }) => message.includes('appeared after'));
-    expect(appeared.map(({ message }) => message)).toEqual([
-      expect.stringMatching(/^chrome\.enterprise\.deviceTrust appeared after \d+ms\.$/),
+    const appeared = consoleInfo.mock.calls
+      .map(([line]) => line as string)
+      .filter((line) => line.includes('appeared after'));
+    expect(appeared).toEqual([
+      expect.stringMatching(/^\[Chrome DTC trace\] \S+ \+\d+ms chrome\.enterprise\.deviceTrust appeared after \d+ms\.$/),
     ]);
-    appeared.forEach(({ at }) => expect(new Date(at).toISOString()).toBe(at));
+    const at = appeared[0].split(' ')[3];
+    expect(new Date(at).toISOString()).toBe(at);
+    consoleInfo.mockRestore();
   });
 
   it('rejects when the API is unavailable after the discovery deadline', async () => {
@@ -279,14 +283,6 @@ describe('util/DeviceTrust', () => {
     const challengeUrl = 'https://acme.okta.com/idp/device/dic123/challenge?transactionHandle=dit456';
     const challengeResponseUrl = 'https://acme.okta.com/idp/device/dic123/challenge-response?transactionHandle=dit456';
     const traceUrl = 'https://acme.okta.com/idp/device/dic123/challenge-trace?transactionHandle=dit456';
-    const expectTraceUploaded = (callNumber: number) => {
-      expect(fetchMock).toHaveBeenNthCalledWith(callNumber, traceUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain' },
-        body: expect.any(String),
-        keepalive: true,
-      });
-    };
     const testGlobal = globalThis as unknown as { fetch?: typeof fetch };
     let originalFetch: typeof fetch | undefined;
     let fetchMock: jest.Mock;
@@ -306,6 +302,7 @@ describe('util/DeviceTrust', () => {
 
     afterEach(() => {
       testGlobal.fetch = originalFetch;
+      setTraceUploadEnabled(false);
     });
 
     it('fetches the challenge, attests it and sends the signed response in the challenge-response header', async () => {
@@ -353,8 +350,7 @@ describe('util/DeviceTrust', () => {
 
       await expect(DeviceTrust.runChallenge(challengeUrl)).resolves.toBeUndefined();
 
-      expect(fetchMock).toHaveBeenCalledTimes(2);
-      expectTraceUploaded(2);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(getAttestation).not.toHaveBeenCalled();
       expect(Logger.error).toHaveBeenCalled();
     });
@@ -368,9 +364,8 @@ describe('util/DeviceTrust', () => {
 
       await expect(DeviceTrust.runChallenge(challengeUrl)).resolves.toBeUndefined();
 
-      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
       expect(fetchMock).toHaveBeenNthCalledWith(2, challengeResponseUrl, { method: 'GET', headers: {} });
-      expectTraceUploaded(3);
       expect(Logger.error).toHaveBeenCalled();
     });
 
@@ -385,7 +380,6 @@ describe('util/DeviceTrust', () => {
 
       expect(getAttestation).not.toHaveBeenCalled();
       expect(fetchMock).toHaveBeenNthCalledWith(2, challengeResponseUrl, { method: 'GET', headers: {} });
-      expectTraceUploaded(3);
     });
 
     it('stops without attesting when the challenge request fails', async () => {
@@ -395,8 +389,7 @@ describe('util/DeviceTrust', () => {
 
       await expect(DeviceTrust.runChallenge(challengeUrl)).resolves.toBeUndefined();
 
-      expect(fetchMock).toHaveBeenCalledTimes(2);
-      expectTraceUploaded(2);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(getAttestation).not.toHaveBeenCalled();
       expect(Logger.error).toHaveBeenCalled();
     });
@@ -406,44 +399,106 @@ describe('util/DeviceTrust', () => {
 
       await expect(DeviceTrust.runChallenge(challengeUrl)).resolves.toBeUndefined();
       expect(Logger.error).toHaveBeenCalled();
-      expectTraceUploaded(2);
     });
 
-    it('uploads only this run\'s trace, with long values shortened', async () => {
-      const longAttestation = 'a'.repeat(2000);
-      const getAttestation = jest.fn().mockResolvedValue(longAttestation);
-      testWindow.chrome = { enterprise: { deviceTrust: { getAttestation } } };
-      fetchMock.mockResolvedValueOnce(jsonResponse(502));
-      await DeviceTrust.runChallenge(challengeUrl);
+    describe('trace upload', () => {
+      // Routes the trace POSTs apart from the challenge flow's own requests.
+      const mockFlow = (traceUpload: () => Promise<unknown>, ...flowResponses: unknown[]) => {
+        const responses = [...flowResponses];
+        fetchMock.mockImplementation((url: string) => (url === traceUrl
+          ? traceUpload()
+          : Promise.resolve(responses.shift())));
+      };
+      const uploadedEntries = () => fetchMock.mock.calls
+        .filter(([url]) => url === traceUrl)
+        .map(([, options]) => {
+          expect(options).toEqual({
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain' },
+            body: expect.any(String),
+            keepalive: true,
+          });
+          const entries = JSON.parse(options.body);
+          expect(entries).toHaveLength(1);
+          return entries[0];
+        });
 
-      fetchMock.mockReset();
-      fetchMock
-        .mockResolvedValueOnce(jsonResponse(200, { challenge: 'Y2hhbGxlbmdl', challengeResponseUrl }))
-        .mockResolvedValueOnce(jsonResponse(200))
-        .mockResolvedValueOnce(jsonResponse(204));
-      await DeviceTrust.runChallenge(challengeUrl);
+      it('does not upload the trace by default', async () => {
+        mockFlow(() => Promise.resolve(jsonResponse(204)), jsonResponse(502));
 
-      expectTraceUploaded(3);
-      const body = fetchMock.mock.calls[2][1].body as string;
-      const entries = JSON.parse(body);
-      expect(entries[0].message).toBe('runChallenge started');
-      expect(entries.some((entry: { message: string }) => entry.message.includes('status 502'))).toBe(false);
-      expect(body).not.toContain(longAttestation);
-      expect(body).toContain('...[2000 chars]');
-      expect(entries[entries.length - 1].message).toBe('runChallenge finished; device-challenge-poll continues.');
-    });
+        await DeviceTrust.runChallenge(challengeUrl);
 
-    it('serializes errors in the uploaded trace', async () => {
-      fetchMock.mockResolvedValueOnce(jsonResponse(502)).mockResolvedValueOnce(jsonResponse(204));
+        expect(uploadedEntries()).toHaveLength(0);
+      });
 
-      await DeviceTrust.runChallenge(challengeUrl);
+      it('uploads each entry as it is traced when enabled, with long values shortened', async () => {
+        setTraceUploadEnabled(true);
+        const longAttestation = 'a'.repeat(2000);
+        const getAttestation = jest.fn().mockResolvedValue(longAttestation);
+        testWindow.chrome = { enterprise: { deviceTrust: { getAttestation } } };
+        mockFlow(
+          () => Promise.resolve(jsonResponse(204)),
+          jsonResponse(200, { challenge: 'Y2hhbGxlbmdl', challengeResponseUrl }),
+          jsonResponse(200),
+        );
 
-      const entries = JSON.parse(fetchMock.mock.calls[1][1].body);
-      const failure = entries.find((entry: { message: string }) => entry.message.startsWith('FAILED at challenge'));
-      expect(failure.details).toEqual({
-        name: 'DeviceTrustClientError',
-        message: 'The Device Trust challenge request failed with status 502.',
-        code: expect.any(String),
+        await DeviceTrust.runChallenge(challengeUrl);
+
+        const entries = uploadedEntries();
+        expect(entries.length).toBeGreaterThan(2);
+        expect(entries[0].message).toBe('runChallenge started');
+        expect(entries[entries.length - 1].message).toBe('runChallenge finished; device-challenge-poll continues.');
+        const bodies = JSON.stringify(entries);
+        expect(bodies).not.toContain(longAttestation);
+        expect(bodies).toContain('...[2000 chars]');
+        // The trace entry is uploaded before the challenge request it describes is sent.
+        expect(fetchMock.mock.calls[0][0]).toBe(traceUrl);
+      });
+
+      it('serializes errors in uploaded entries', async () => {
+        setTraceUploadEnabled(true);
+        mockFlow(() => Promise.resolve(jsonResponse(204)), jsonResponse(502));
+
+        await DeviceTrust.runChallenge(challengeUrl);
+
+        const failure = uploadedEntries().find(({ message }) => message.startsWith('FAILED at challenge'));
+        expect(failure.details).toEqual({
+          name: 'DeviceTrustClientError',
+          message: 'The Device Trust challenge request failed with status 502.',
+          code: expect.any(String),
+        });
+      });
+
+      it('does not block the flow when uploads fail', async () => {
+        setTraceUploadEnabled(true);
+        const getAttestation = jest.fn().mockResolvedValue('c2lnbmVk');
+        testWindow.chrome = { enterprise: { deviceTrust: { getAttestation } } };
+        mockFlow(
+          () => Promise.reject(new TypeError('Failed to fetch')),
+          jsonResponse(200, { challenge: 'Y2hhbGxlbmdl', challengeResponseUrl }),
+          jsonResponse(200),
+        );
+
+        await expect(DeviceTrust.runChallenge(challengeUrl)).resolves.toBeUndefined();
+
+        expect(uploadedEntries().length).toBeGreaterThan(0);
+        expect(fetchMock).toHaveBeenCalledWith(challengeResponseUrl, {
+          method: 'GET',
+          headers: { 'x-verified-access-challenge-response': '{"challengeResponse":"c2lnbmVk"}' },
+        });
+        expect(Logger.error).not.toHaveBeenCalled();
+      });
+
+      it('stops uploading once runChallenge has finished', async () => {
+        setTraceUploadEnabled(true);
+        mockFlow(() => Promise.resolve(jsonResponse(204)), jsonResponse(502));
+        await DeviceTrust.runChallenge(challengeUrl);
+        fetchMock.mockClear();
+
+        testWindow.chrome = { enterprise: { deviceTrust: { getAttestation: jest.fn().mockResolvedValue('x') } } };
+        await DeviceTrust.getAttestation('{"challenge":"Y2hhbGxlbmdl"}');
+
+        expect(uploadedEntries()).toHaveLength(0);
       });
     });
   });
