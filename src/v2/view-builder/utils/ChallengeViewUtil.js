@@ -27,6 +27,7 @@ import {
   REQUEST_PARAM_AUTHENTICATION_CANCEL_REASON,
 } from '../utils/Constants';
 import BrowserFeatures from '../../../util/BrowserFeatures';
+import DeviceTrust from '../../../util/DeviceTrust';
 
 export function appendLoginHint(deviceChallengeUrl, loginHint) {
   if (deviceChallengeUrl && loginHint) {
@@ -261,7 +262,11 @@ export function doChallenge(view, fromView) {
             <div class="spinner"></div>
           `
     }));
-    view.doChromeDTC(deviceChallenge);
+    if (DeviceTrust.isJsAttestationPlatform()) {
+      view.doChromeDTCJS(deviceChallenge);
+    } else {
+      view.doChromeDTC(deviceChallenge);
+    }
     break;
   }
 }
