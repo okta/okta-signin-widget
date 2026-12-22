@@ -133,9 +133,12 @@ const Footer = BaseFooter.extend({
   },
 
   isFallbackDelayed() {
-    // only delay showing the reopen Okta Verify button for the app link approach for now
-    // until we have more data shows other approaches have the slow cold start problem of the Okta Verify app as well
-    return this.options.currentViewState.relatesTo.value.challengeMethod === Enums.APP_LINK_CHALLENGE;
+    // delay showing the Open Okta Verify button for the app link and universal link approaches,
+    // which can only launch Okta Verify from a user tap (OKTA-1335415)
+    return [
+      Enums.APP_LINK_CHALLENGE,
+      Enums.UNIVERSAL_LINK_CHALLENGE,
+    ].includes(this.options.currentViewState.relatesTo.value.challengeMethod);
   },
 });
 

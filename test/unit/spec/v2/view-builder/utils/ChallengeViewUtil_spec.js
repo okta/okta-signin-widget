@@ -9,6 +9,10 @@ import BrowserFeatures from '../../../../../../src/util/BrowserFeatures';
 import Enums from '../../../../../../src/util/Enums';
 import Util from '../../../../../../src/util/Util';
 import { ChromeLNADeniedError } from '../../../../../../src/util/Errors';
+import {
+  FASTPASS_FALLBACK_SPINNER_TIMEOUT,
+  IDENTIFIER_FLOW,
+} from '../../../../../../src/v2/view-builder/utils/Constants';
 
 describe('v2/utils/ChallengeViewUtil', function() {
   class TestView {
@@ -254,11 +258,11 @@ describe('v2/utils/ChallengeViewUtil', function() {
     expect(testView.add).toHaveBeenCalledTimes(2);
     expect(expectedAddArgs[0].className).toBe('universal-link-content');
     expect(expectedAddArgs[0].template.call()).toBe(hbs`
-            <div class="spinner"></div>
-            {{{i18n code="universalLink.content" bundle="login"}}}
-          `.call());
+        <div class="spinner "></div>
+        <div class="universalLinkContent ">If Okta Verify did not open automatically, tap Open Okta Verify.</div>
+      `.call());
     let expectedCreateButton = createButton({
-      className: 'ul-button button button-wide button-primary',
+      className: 'hide ul-button button button-wide button-primary',
       title: loc('oktaVerify.open.button', 'login'),
       click: () => {
         // only window.location.href can open universal link in iOS/MacOS
@@ -271,6 +275,83 @@ describe('v2/utils/ChallengeViewUtil', function() {
     expect(expectedAddArgs[1].title).toBe(expectedCreateButton.title);
     expectedAddArgs[1].prototype.click();
     expect(Util.redirect).toHaveBeenCalledWith(deviceChallenge.href);
+  });
+
+  describe.each([
+    ['UNIVERSAL_LINK_CHALLENGE', Enums.UNIVERSAL_LINK_CHALLENGE, '.universalLinkContent'],
+    ['APP_LINK_CHALLENGE', Enums.APP_LINK_CHALLENGE, '.appLinkContent'],
+  ])('%s spinner (OKTA-1335415)', function(_name, challengeMethod, contentSelector) {
+    let expectedAddArgs;
+    let content;
+    let button;
+
+    beforeEach(function() {
+      jest.useFakeTimers();
+      expectedAddArgs = [];
+      spyOn(testView, 'getDeviceChallengePayload').and.callFake(() => ({
+        challengeMethod,
+        'href': 'testHref'
+      }));
+      spyOn(testView, 'add').and.callFake((addArg) => {expectedAddArgs.push(addArg);});
+      spyOn(View, 'extend').and.callFake((extendArg) => extendArg);
+      spyOn(View.prototype, 'remove');
+
+      // minimal stand-ins for the rendered content view and button
+      const elements = {
+        '.spinner': { addClass: jest.fn(), removeClass: jest.fn() },
+        [contentSelector]: { addClass: jest.fn(), removeClass: jest.fn() },
+      };
+      content = {
+        $: (selector) => elements[selector],
+        elements,
+        options: { appState: { trigger: jest.fn() } },
+      };
+      button = { $el: { removeClass: jest.fn() } };
+    });
+
+    afterEach(function() {
+      jest.useRealTimers();
+    });
+
+    it('briefly shows the spinner before the prompt on the identifier flow', function() {
+      doChallenge(testView, IDENTIFIER_FLOW);
+      expectedAddArgs[0].postRender.call(content);
+      expectedAddArgs[1].prototype.postRender.call(button);
+
+      expect(content.elements['.spinner'].removeClass).toHaveBeenCalledWith('hide');
+      expect(content.elements[contentSelector].removeClass).not.toHaveBeenCalled();
+      expect(button.$el.removeClass).not.toHaveBeenCalled();
+
+      jest.advanceTimersByTime(FASTPASS_FALLBACK_SPINNER_TIMEOUT);
+
+      expect(content.elements['.spinner'].addClass).toHaveBeenCalledWith('hide');
+      expect(content.elements[contentSelector].removeClass).toHaveBeenCalledWith('hide');
+      expect(button.$el.removeClass).toHaveBeenCalledWith('hide');
+      expect(content.options.appState.trigger)
+        .toHaveBeenCalledWith('updateFooterLink', { label: loc('goback', 'login') });
+    });
+
+    it('shows the prompt without a spinner when Okta Verify was not launched', function() {
+      doChallenge(testView);
+      expectedAddArgs[0].postRender.call(content);
+      expectedAddArgs[1].prototype.postRender.call(button);
+
+      expect(content.elements['.spinner'].removeClass).not.toHaveBeenCalled();
+      expect(content.elements[contentSelector].removeClass).toHaveBeenCalledWith('hide');
+      expect(button.$el.removeClass).toHaveBeenCalledWith('hide');
+    });
+
+    it('does not update the footer link after the view is removed', function() {
+      doChallenge(testView, IDENTIFIER_FLOW);
+      expectedAddArgs[0].postRender.call(content);
+      expectedAddArgs[0].remove.call(content);
+
+      jest.advanceTimersByTime(FASTPASS_FALLBACK_SPINNER_TIMEOUT);
+
+      expect(View.prototype.remove).toHaveBeenCalled();
+      expect(content.options.appState.trigger).not.toHaveBeenCalled();
+      expect(content.elements['.spinner'].addClass).not.toHaveBeenCalled();
+    });
   });
 
   it('APP_LINK_CHALLENGE test case', function() {
