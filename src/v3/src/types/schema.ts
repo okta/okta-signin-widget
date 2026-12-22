@@ -439,7 +439,7 @@ export interface AuthenticatorButtonElement extends UISchemaElement {
     // can partition options into cards. Never rendered to end users.
     groupIds?: string[];
     // Verify screens only: the backend marks this method as phishing resistant
-    // (`phishingResistantCapable` on the top-level `authenticators[].methods[]` entry).
+    // (`phishingResistantMethods` on the top-level `authenticators[]` entry).
     phishingResistant?: boolean;
   };
 }

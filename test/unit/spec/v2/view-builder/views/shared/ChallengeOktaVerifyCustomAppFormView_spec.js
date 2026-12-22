@@ -29,7 +29,8 @@ describe('v2/view-builder/views/shared/ChallengeOktaVerifyCustomAppFormView', fu
   };
   const flagged = (id = AUTHENTICATOR_ID) => [{
     id,
-    methods: [{ type: 'push' }, { type: 'totp' }, { type: 'signed_nonce', phishingResistantCapable: true }],
+    methods: [{ type: 'push' }, { type: 'totp' }, { type: 'signed_nonce' }],
+    phishingResistantMethods: ['signed_nonce'],
   }];
 
   afterEach(() => jest.restoreAllMocks());

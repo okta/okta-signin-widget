@@ -22,25 +22,22 @@ import { loc } from '../../util';
 
 // Keep in sync with isPhishingResistantMethod in src/v2/view-builder/utils/AuthenticatorUtil.js
 
-type AuthenticatorMethodWithPhishingResistance = {
-  type?: string;
-  phishingResistantCapable?: boolean;
+type AuthenticatorWithPhishingResistance = IdxAuthenticator & {
+  phishingResistantMethods?: string[] | null;
 };
 
 /**
  * Flags buttons whose method the backend marks as phishing resistant
- * (`phishingResistantCapable` on `authenticators[].methods[]`, joined to the option by authenticator id).
- * Relies only on the backend flag; `deviceKnown` is deliberately ignored (including for FastPass).
- * Returns the buttons untouched when the backend sent no flag at all.
+ * (`phishingResistantMethods` on `authenticators[]`, joined to the option by authenticator id).
+ * Relies only on the backend list; `deviceKnown` is deliberately ignored (including for FastPass).
+ * Returns the buttons untouched when the backend sent no phishing resistant methods at all.
  */
 export const markPhishingResistantButtons = (
   buttons: AuthenticatorButtonElement[],
   authenticators?: IdxAuthenticator[],
 ): AuthenticatorButtonElement[] => {
-  const hasAnyFlag = authenticators?.some((authenticator) => (
-    (authenticator.methods as AuthenticatorMethodWithPhishingResistance[] | undefined)
-      ?.some((method) => method.phishingResistantCapable === true)
-  ));
+  const hasAnyFlag = (authenticators as AuthenticatorWithPhishingResistance[] | undefined)
+    ?.some((authenticator) => authenticator.phishingResistantMethods?.length);
   if (!hasAnyFlag) {
     return buttons;
   }
@@ -53,13 +50,12 @@ export const markPhishingResistantButtons = (
       return button;
     }
     const methodType = button.options.actionParams?.['authenticator.methodType'];
-    const methods = (authenticators?.find(({ id }) => id === authenticatorId)?.methods
-      ?? []) as AuthenticatorMethodWithPhishingResistance[];
+    const phishingResistantMethods = (
+      authenticators as AuthenticatorWithPhishingResistance[] | undefined
+    )?.find(({ id }) => id === authenticatorId)?.phishingResistantMethods || [];
     const isCapable = methodType
-      ? methods.some((method) => (
-        method.type === methodType && method.phishingResistantCapable === true
-      ))
-      : methods.some((method) => method.phishingResistantCapable === true);
+      ? phishingResistantMethods.includes(methodType)
+      : phishingResistantMethods.length > 0;
     if (!isCapable) {
       return button;
     }

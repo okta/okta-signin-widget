@@ -17,7 +17,8 @@ import { markPhishingResistantButtons } from './phishingResistant';
 
 const authenticators = [{
   id: 'autWebauthn',
-  methods: [{ type: 'webauthn', phishingResistantCapable: true }],
+  methods: [{ type: 'webauthn' }],
+  phishingResistantMethods: ['webauthn'],
 }] as unknown as IdxAuthenticator[];
 
 const button = (
@@ -50,5 +51,29 @@ describe('markPhishingResistantButtons', () => {
     const buttons = [button({ 'authenticator.id': 'autWebauthn' })];
     const noFlag = [{ id: 'autWebauthn', methods: [{ type: 'webauthn' }] }] as unknown as IdxAuthenticator[];
     expect(markPhishingResistantButtons(buttons, noFlag)).toBe(buttons);
+  });
+
+  it.each([[[]], [null]])('returns buttons untouched when phishingResistantMethods is %p', (value) => {
+    const buttons = [button({ 'authenticator.id': 'autWebauthn' })];
+    const empty = [{
+      id: 'autWebauthn', methods: [{ type: 'webauthn' }], phishingResistantMethods: value,
+    }] as unknown as IdxAuthenticator[];
+    expect(markPhishingResistantButtons(buttons, empty)).toBe(buttons);
+  });
+
+  it('does not flag a method type missing from phishingResistantMethods', () => {
+    const [result] = markPhishingResistantButtons(
+      [button({ 'authenticator.id': 'autWebauthn', 'authenticator.methodType': 'push' })],
+      authenticators,
+    );
+    expect(result.options.phishingResistant).toBeUndefined();
+  });
+
+  it('flags a button whose method type is in phishingResistantMethods', () => {
+    const [result] = markPhishingResistantButtons(
+      [button({ 'authenticator.id': 'autWebauthn', 'authenticator.methodType': 'webauthn' })],
+      authenticators,
+    );
+    expect(result.options.phishingResistant).toBe(true);
   });
 });

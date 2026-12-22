@@ -437,15 +437,16 @@ export function getAuthenticatorDataForVerification(authenticator) {
 
 /**
  * Whether the backend marks an authenticator method as phishing resistant
- * (`phishingResistantCapable` on top-level `authenticators[].methods[]`, joined by authenticator id).
- * Relies only on the backend flag; `deviceKnown` is deliberately ignored (including for FastPass).
+ * (`phishingResistantMethods` on top-level `authenticators[]`, joined by authenticator id).
+ * Relies only on the backend list; `deviceKnown` is deliberately ignored (including for FastPass).
  * Keep in sync with src/v3/src/transformer/selectAuthenticator/phishingResistant.ts.
  */
 export function isPhishingResistantMethod({ authenticators, authenticatorId, methodType }) {
-  const methods = authenticators?.find(({ id }) => id === authenticatorId)?.methods || [];
+  const phishingResistantMethods =
+    authenticators?.find(({ id }) => id === authenticatorId)?.phishingResistantMethods || [];
   return methodType
-    ? methods.some((m) => m.type === methodType && m.phishingResistantCapable === true)
-    : methods.some((m) => m.phishingResistantCapable === true);
+    ? phishingResistantMethods.includes(methodType)
+    : phishingResistantMethods.length > 0;
 }
 
 /**

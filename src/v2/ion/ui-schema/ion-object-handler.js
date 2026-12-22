@@ -68,7 +68,7 @@ export function createOVOptions(options = []) {
 
 /**
  * Whether the backend marks this option's method as phishing resistant
- * (`phishingResistantCapable` on top-level `authenticators[].methods[]`, joined by authenticator id).
+ * (`phishingResistantMethods` on top-level `authenticators[]`, joined by authenticator id).
  */
 function isPhishingResistantOption(valueObject, authenticators) {
   // Join on the option's form `id` (the authenticator id), not `relatesTo.id`, which is an

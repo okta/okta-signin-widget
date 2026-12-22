@@ -176,10 +176,10 @@
             "type": "totp"
           },
           {
-            "type": "signed_nonce",
-            "phishingResistantCapable": true
+            "type": "signed_nonce"
           }
-        ]
+        ],
+        "phishingResistantMethods": ["signed_nonce"]
       }
     ]
   },
